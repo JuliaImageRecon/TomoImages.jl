@@ -67,15 +67,18 @@ end
 function GridGeometry(size::NTuple{N,Integer}; spacing=ntuple(_ -> 1.0, N), origin=nothing, direction=nothing,
                       space=DefaultSpace()) where {N}
   W = origin !== nothing ? length(origin) : direction !== nothing ? Base.size(direction, 1) : N
-  T = float(promote_type(eltype(spacing), origin === nothing ? Float64 : eltype(origin),
-                         direction === nothing ? Float64 : eltype(direction)))
-  T = T <: AbstractFloat ? T : Float64
+  T = geom_eltype(promote_type(eltype(spacing), input_eltype(origin), input_eltype(direction)))
   length(spacing) == N || throw(ArgumentError("spacing needs $N entries, got $(length(spacing))"))
   o = origin === nothing ? zeros(SVector{W,T}) : SVector{W,T}(Tuple(origin))
   D = direction === nothing ? SMatrix{W,N,T}(ntuple(k -> T((k - 1) % W == div(k - 1, W)), W * N)) :
       SMatrix{W,N,T}(direction)
   GridGeometry{N,W,T,typeof(space),W * N}(Int.(size), SVector{N,T}(Tuple(spacing)), o, D, space)
 end
+
+# the element type of a geometry from its inputs, on types only so that it is inferred
+input_eltype(::Nothing) = Float64
+input_eltype(x) = eltype(x)
+geom_eltype(::Type{T}) where {T} = float(T) <: AbstractFloat ? float(T) : Float64
 
 Base.size(g::GridGeometry) = g.size
 Base.size(g::GridGeometry, d::Integer) = g.size[d]
@@ -213,7 +216,7 @@ end
 Base.CartesianIndices(g::GridGeometry) = CartesianIndices(size(g))
 
 Base.getindex(g::GridGeometry{N}, inds::Vararg{Union{Integer,AbstractRange{<:Integer},Colon},N}) where {N} =
-  subgrid(g, ntuple(d -> inds[d] isa Colon ? (1:size(g, d)) : inds[d], N))
+  subgrid(g, inds)
 
 """
     g[inds...]
@@ -225,9 +228,9 @@ the origin moves to the first selected voxel, the spacing is scaled by the step,
 negative step flips the direction column. Dropping a dimension keeps the space, so the result may be
 a slice in a space of more dimensions.
 """
-function subgrid(g::GridGeometry{N,W,T}, inds::Tuple) where {N,W,T}
-  length(inds) == N || throw(ArgumentError("need $N indices, got $(length(inds))"))
-  inds = ntuple(d -> inds[d] isa Colon ? (1:size(g, d)) : inds[d], N)
+function subgrid(g::GridGeometry{N}, I::Tuple) where {N}
+  length(I) == N || throw(ArgumentError("need $N indices, got $(length(I))"))
+  inds = map((i, n) -> i isa Colon ? (1:n) : i, I, size(g))
   for (d, r) in enumerate(inds)
     if r isa Integer
       1 <= r <= size(g, d) || throw(BoundsError(g, inds))
@@ -238,13 +241,32 @@ function subgrid(g::GridGeometry{N,W,T}, inds::Tuple) where {N,W,T}
       throw(ArgumentError("indices of a grid are integers or integer ranges, got $(typeof(r))"))
     end
   end
-  first_index = ntuple(d -> inds[d] isa Integer ? Int(inds[d]) : Int(first(inds[d])), N)
-  kept = [d for d in 1:N if inds[d] isa AbstractRange]
-  n = length(kept)
-  sz = ntuple(k -> length(inds[kept[k]]), n)
-  sp = ntuple(k -> g.spacing[kept[k]] * abs(step(inds[kept[k]])), n)
-  D = SMatrix{W,n,T}(reduce(hcat, [sign(step(inds[d])) * g.direction[:, d] for d in kept]; init=zeros(T, W, 0)))
-  GridGeometry(sz; spacing=sp, origin=index_to_world(g, first_index), direction=D, space=g.space)
+  ranges = map(r -> r isa Integer ? (Int(r):1:Int(r)) : StepRange{Int,Int}(r), inds)
+  subgrid(g, ranges, map(r -> !(r isa Integer), inds), Val(count_ranges(inds...)))
+end
+
+count_ranges() = 0
+count_ranges(::Integer, rest...) = count_ranges(rest...)
+count_ranges(_, rest...) = 1 + count_ranges(rest...)
+
+# The subgrid of the checked ranges, keeping the index axes where keep is true (M of them). Every
+# index axis has a range of one type, so that the result is inferred also when which axes are kept
+# is only known at run time.
+function subgrid(g::GridGeometry{N,W,T}, ranges::NTuple{N,StepRange{Int,Int}}, keep::NTuple{N,Bool},
+                 ::Val{M}) where {N,W,T,M}
+  kept = ntuple(Val(M)) do k
+    n = 0
+    for d in 1:N
+      n += keep[d]
+      keep[d] && n == k && return d
+    end
+    throw(ArgumentError("keep selects fewer than $M index axes"))
+  end
+  sz = map(d -> length(ranges[d]), kept)
+  sp = SVector{M,T}(map(d -> g.spacing[d] * abs(step(ranges[d])), kept))
+  D = SMatrix{W,M,T}(ntuple(i -> sign(step(ranges[kept[div(i - 1, W) + 1]])) *
+                                  g.direction[mod(i - 1, W) + 1, kept[div(i - 1, W) + 1]], Val(W * M)))
+  GridGeometry{M,W,T,typeof(g.space),W * M}(sz, sp, index_to_world(g, map(first, ranges)), D, g.space)
 end
 
 function Base.show(io::IO, ::MIME"text/plain", g::GridGeometry{N,W,T}) where {N,W,T}

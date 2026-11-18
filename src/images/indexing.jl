@@ -47,20 +47,34 @@ function selectvalue(img::AbstractTomoImage; kwargs...)
 end
 
 function select(f, img::TomoImage, I::Tuple)
-  N = ndims(img)
-  J = ntuple(d -> I[d] isa Colon ? axes(img, d) : I[d], N)
+  J = map((i, ax) -> i isa Colon ? ax : i, I, axes(img))
   data = f(img.data, J...)
+  M = kept_gridcount(img.dims, J)
+  M isa Val{0} && return data
   sd = griddims(img)
-  all(k -> J[sd[k]] isa Integer, eachindex(sd)) && return data
-  geom = subgrid(img.geom, map(d -> J[d], sd))
-  # grid axes that remain are numbered in the order of the index axes of the original geometry
-  keptaxes = [k for k in eachindex(sd) if !(J[sd[k]] isa Integer)]
-  D = img.dims
-  kept = [d for d in 1:N if !(J[d] isa Integer)]
-  newdims = NamedTuple{Tuple(keys(D)[d] for d in kept)}(Tuple(
-    D[d] isa GridAxis ? GridAxis(findfirst(==(D[d].index), keptaxes)) : D[d][J[d]] for d in kept))
-  TomoImage(data, geom, newdims, img.meta)
+  keep = map(d -> !(J[d] isa Integer)::Bool, sd)
+  ranges = map(d -> torange(J[d])::StepRange{Int,Int}, sd)
+  TomoImage(data, subgrid(img.geom, ranges, keep, M), select_dims(img.dims, J, keep), img.meta)
 end
+
+torange(i::Integer) = Int(i):1:Int(i)
+torange(r::AbstractRange{<:Integer}) = StepRange{Int,Int}(r)
+
+# The structure of a selection depends only on the types of the indices (integers drop a dimension),
+# so it is computed from the types, and the result is inferred.
+@generated function kept_gridcount(::NamedTuple{names,DT}, ::J) where {names,DT,J<:Tuple}
+  M = count(d -> fieldtype(DT, d) <: GridAxis && !(fieldtype(J, d) <: Integer), 1:length(names))
+  :(Val($M))
+end
+
+@generated function select_dims(D::NamedTuple{names,DT}, J::Tuple, keep::Tuple) where {names,DT}
+  kept = [d for d in 1:length(names) if !(fieldtype(J, d) <: Integer)]
+  vals = [fieldtype(DT, d) <: GridAxis ? :(renumber(D[$d], keep)) : :(D[$d][J[$d]]) for d in kept]
+  :(NamedTuple{$(Tuple(names[kept]))}(($(vals...),)))
+end
+
+# the index of a kept grid axis among the kept ones, in the order of the original index axes
+renumber(a::GridAxis, keep::Tuple) = GridAxis(count(k -> keep[k], 1:a.index))
 
 function Base.permutedims(img::TomoImage, perm)
   p = Tuple(perm)

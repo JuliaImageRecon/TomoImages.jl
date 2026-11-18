@@ -108,3 +108,21 @@ end
   b = similar(a)
   @test_throws ArgumentError b .= TomoImage(rand(4, 3), GridGeometry((4, 3); space=RAS()))
 end
+
+@testitem "TomoImage: construction and selections are inferred" tags = [:images] setup = [MPIImage] begin
+  # the structure of a selection follows from the types of the indices, so the result type is known
+  @inferred GridGeometry((4, 3, 2); spacing=(0.5, 1.0, 2.0), space=LPS())
+  @inferred TomoImage(data, g; dims=TomoImages.dims(img))
+  @inferred TomoImages.griddims(img)
+  @inferred g[:, 2, 1:2:2]
+  @inferred img[2, :, :, 1, 3]
+  @inferred img[2, :, 3, 1, 3]                # a 1D image along x
+  @inferred img[:, 1, 1, 1, :]                # no grid dimension left: a plain array
+  @inferred view(img, 1, :, :, :, 2)
+  @inferred img[z=1, time=2:3]
+  @inferred selectvalue(img; contrast="B", time=0.5)
+  # the renumbered grid axes and the slice geometry
+  s = img[2, :, 3, :, 3]
+  @test TomoImages.dims(s) == (x=GridAxis(1), z=GridAxis(2))
+  @test geometry(s) == g[:, 3, :]
+end

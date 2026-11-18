@@ -52,7 +52,7 @@ function TomoImage(data::AbstractArray, geom::AbstractGeometry;
   N, Ns = ndims(data), ndims(geom)
   length(dims) == N || throw(ArgumentError("dims needs one entry per dimension of the data ($N), got $(length(dims))"))
   # fill the default index vectors of non-grid dimensions
-  dims = NamedTuple{keys(dims)}(ntuple(d -> dims[d] === nothing ? Base.OneTo(size(data, d)) : dims[d], N))
+  dims = NamedTuple{keys(dims)}(map((a, n) -> a === nothing ? Base.OneTo(n) : a, Tuple(dims), size(data)))
   grid = [d for d in 1:N if dims[d] isa GridAxis]
   sort([dims[d].index for d in grid]) == 1:Ns ||
     throw(ArgumentError("every index axis 1 to $Ns of the geometry needs exactly one GridAxis in dims, got " *
@@ -104,9 +104,14 @@ meta(img::TomoImage) = img.meta
 The array dimensions of the index axes `1, 2, ...` of the geometry of `img`: `griddims(img)[k]`
 is the dimension marked `GridAxis(k)`.
 """
-function griddims(img::AbstractTomoImage)
-  D = dims(img)
-  ntuple(k -> findfirst(a -> a isa GridAxis && a.index == k, Tuple(D)), ndims(geometry(img)))
+griddims(img::AbstractTomoImage) = ntuple(k -> griddim(Tuple(dims(img)), k), Val(ndims(geometry(img))))
+
+function griddim(D::Tuple, k)
+  for d in eachindex(D)
+    a = D[d]
+    a isa GridAxis && a.index == k && return d
+  end
+  throw(ArgumentError("no dimension is index axis $k of the geometry"))
 end
 
 space(img::AbstractTomoImage) = space(geometry(img))
