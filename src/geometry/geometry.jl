@@ -9,6 +9,7 @@ abstract type AbstractGeometry end
 
 """
     GridGeometry(size; spacing=(1, ..., 1), origin=zeros(W), direction=first N axes, space=DefaultSpace())
+    GridGeometry(size; spacing, center, direction, space)
 
 A regular grid of `size` voxels (`N` index dimensions) in a coordinate space with `W >= N`
 dimensions. Positions in the space are called world coordinates. Voxel `i` (1-based) has its center
@@ -18,22 +19,25 @@ at
 
 * `spacing`: the distance between voxel centers along each index axis, positive (default 1).
 * `origin`: the center of the first voxel, in the space (default 0); its length is `W`.
+* `center`: instead of `origin`, the center of the grid ([`fov_center`](@ref)), for example
+  `center=(0, 0, 0)` for a volume centered in its space.
 * `direction`: a `W × N` matrix whose columns are the unit directions of the index axes in the
   space (default: the first `N` axes of the space). The columns must be orthonormal, so a grid is
   rotated or reflected but never sheared; a flipped axis is a column with the opposite sign, never
   a negative spacing.
 * `space`: the coordinate space the origin and direction are given in (an [`AbstractSpace`](@ref)).
 
-`W` is the length of `origin`, or the number of rows of `direction`; both must agree. The element
-type is the floating-point promotion of spacing, origin and direction (integers give `Float64`).
+`W` is the length of `origin` (or `center`), or the number of rows of `direction`; both must agree.
+The element type is the floating-point promotion of spacing, origin and direction (integers give
+`Float64`).
 
 `W > N` describes a grid of lower dimension in a larger space, such as a slice of a 3D volume (see
 `g[inds...]` and [`TomoImages.subgrid`](@ref)). Lengths have no unit attached; all geometries of one
 application use the same (mm by convention).
 
-Throws an `ArgumentError` for sizes or spacings that are not positive, a non-finite origin, or a
-direction whose columns are not orthonormal to within `64 * eps(Float32)` (so that directions stored
-in `Float32` pass).
+Throws an `ArgumentError` for sizes or spacings that are not positive, a non-finite origin, both
+`origin` and `center`, or a direction whose columns are not orthonormal to within
+`64 * eps(Float32)` (so that directions stored in `Float32` pass).
 
 # Example
 ```julia
@@ -64,15 +68,20 @@ struct GridGeometry{N,W,T<:AbstractFloat,S,L} <: AbstractGeometry
   end
 end
 
-function GridGeometry(size::NTuple{N,Integer}; spacing=ntuple(_ -> 1.0, N), origin=nothing, direction=nothing,
-                      space=DefaultSpace()) where {N}
-  W = origin !== nothing ? length(origin) : direction !== nothing ? Base.size(direction, 1) : N
-  T = geom_eltype(promote_type(eltype(spacing), input_eltype(origin), input_eltype(direction)))
+function GridGeometry(size::NTuple{N,Integer}; spacing=ntuple(_ -> 1.0, N), origin=nothing, center=nothing,
+                      direction=nothing, space=DefaultSpace()) where {N}
+  origin === nothing || center === nothing || throw(ArgumentError("give origin or center, not both"))
+  W = origin !== nothing ? length(origin) : center !== nothing ? length(center) :
+      direction !== nothing ? Base.size(direction, 1) : N
+  T = geom_eltype(promote_type(eltype(spacing), input_eltype(origin), input_eltype(center), input_eltype(direction)))
   length(spacing) == N || throw(ArgumentError("spacing needs $N entries, got $(length(spacing))"))
-  o = origin === nothing ? zeros(SVector{W,T}) : SVector{W,T}(Tuple(origin))
+  sp = SVector{N,T}(Tuple(spacing))
   D = direction === nothing ? SMatrix{W,N,T}(ntuple(k -> T((k - 1) % W == div(k - 1, W)), W * N)) :
       SMatrix{W,N,T}(direction)
-  GridGeometry{N,W,T,typeof(space),W * N}(Int.(size), SVector{N,T}(Tuple(spacing)), o, D, space)
+  o = origin !== nothing ? SVector{W,T}(Tuple(origin)) :
+      center !== nothing ? SVector{W,T}(Tuple(center)) - D * (sp .* (SVector{N,T}(size) .- one(T)) ./ 2) :
+      zeros(SVector{W,T})
+  GridGeometry{N,W,T,typeof(space),W * N}(Int.(size), sp, o, D, space)
 end
 
 # the element type of a geometry from its inputs, on types only so that it is inferred

@@ -33,6 +33,14 @@ end
   @test fov_center(g) == (index_to_world(g, (1, 1, 1)) + index_to_world(g, (4, 3, 2))) / 2
   @test axiscoords(g, 2) == [-2.0, 0.0, 2.0]
   @test isbits(g)
+  # center instead of origin, also for a rotated grid
+  c = GridGeometry((4, 3, 2); spacing=(0.5, 2.0, 1.0), center=(1.0, 2.0, 3.0))
+  @test fov_center(c) ≈ [1.0, 2.0, 3.0]
+  @test index_to_world(c, (1, 1, 1)) ≈ [0.25, 0.0, 2.5]
+  r = GridGeometry((5, 4); spacing=(1.0, 2.0), center=(1.0, -1.0), direction=[0.0 -1.0; 1.0 0.0])
+  @test fov_center(r) ≈ [1.0, -1.0]
+  @test_throws ArgumentError GridGeometry((4, 3); origin=(0.0, 0.0), center=(0.0, 0.0))
+  @inferred GridGeometry((4, 3, 2); center=(0, 0, 0))
 end
 
 @testitem "GridGeometry: direction" tags = [:geometry] begin
