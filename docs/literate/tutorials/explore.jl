@@ -5,7 +5,7 @@
 # measure in it, and how to look at it along a tilted structure. It builds on
 # [Getting Started](@ref); [Grids, Spaces and Transforms](@ref) explains the conventions.
 
-using TomoImages, CairoMakie, LinearAlgebra
+using TomoImages, CairoMakie, LinearAlgebra, ImagePhantoms
 include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
 nothing #hide
 
@@ -13,23 +13,25 @@ nothing #hide
 #
 # A volume of 64 × 64 × 40 voxels in the patient space [`LPS`](@ref) (`+x` toward the patient's
 # left, `+y` toward the back, `+z` toward the head), with voxels of 1 × 1 × 1.5 mm. It shows a body
-# (value 0.2), two balls (1.0 and 0.8) and a thin rod (1.2) that runs obliquely through the volume.
-# The values come from a function of the position in millimeters. Each array dimension is an index
-# axis of the grid, marked by [`GridAxis`](@ref) and named `x`, `y` and `z`:
+# (value 0.25), two balls (0.75 and 0.5 more, so 1.0 and 0.75) and a thin rod (1.0 more, so 1.25)
+# that runs obliquely through the volume. The body and the balls are objects of ImagePhantoms.jl;
+# the rod is a function of the position in millimeters, evaluated at every voxel center. Each array
+# dimension of the rod image is an index axis of the grid, marked by [`GridAxis`](@ref) and named
+# `x`, `y` and `z`; adding the two images keeps the names of the first:
 
 g = GridGeometry((64, 64, 40); spacing=(1.0, 1.0, 1.5), origin=(-31.5, -31.5, -29.25), space=LPS())
+objects = [ellipsoid((0.0, 0.0, 0.0), (28.0, 25.0, 28.0), (0.0, 0.0, 0.0), 0.25),
+           ellipsoid((-15.0, 10.0, -10.0), (5.0, 5.0, 5.0), (0.0, 0.0, 0.0), 0.75),
+           ellipsoid((12.5, -7.5, 12.75), (4.0, 4.0, 4.0), (0.0, 0.0, 0.0), 0.5)]
 rod_axis = [1.0, 0.5, 1.0] / 1.5          # a unit vector
-function phantom(x, y, z)
+function rod(x, y, z)
   p = [x, y, z]
   t = p' * rod_axis                       # distance along the rod from its center at the origin
-  abs(t) < 25 && sum(abs2, p - t * rod_axis) < 2^2 && return 1.2
-  sum(abs2, p - [-15, 10, -10]) < 5^2 && return 1.0
-  sum(abs2, p - [12.5, -7.5, 12.75]) < 4^2 && return 0.8
-  (x / 28)^2 + (y / 25)^2 + (z / 28)^2 < 1 && return 0.2
-  0.0
+  abs(t) < 25 && sum(abs2, p - t * rod_axis) < 2^2 ? 1.0 : 0.0
 end
-img = TomoImage([phantom(index_to_world(g, (i, j, k))...) for i in 1:64, j in 1:64, k in 1:40], g;
-                dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)));
+rod_img = TomoImage([rod(index_to_world(g, (i, j, k))...) for i in 1:64, j in 1:64, k in 1:40], g;
+                    dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)));
+img = rod_img .+ phantom(g, objects);
 
 # The image knows its size, its geometry and the names of its dimensions:
 
@@ -55,7 +57,7 @@ axial, coronal, sagittal = img[z=20], img[y=32], img[x=32]
 index_to_world(geometry(axial), (1, 1))
 
 # The three slices, drawn in the coordinates of the space, so that the voxels of 1.5 mm along `z`
-# appear as long as they are (gray scale from 0 to 1.2). They cut the rod near its center; the balls
+# appear as long as they are (gray scale from 0 to 1.25). They cut the rod near its center; the balls
 # lie away from these slices:
 
 fig = Figure(size=(1050, 380)) #hide
@@ -63,7 +65,7 @@ for (j, (title, s, coords, xl, yl)) in enumerate((("axial, z index 20", axial, (
                                                  ("coronal, y index 32", coronal, (1, 3), "x (mm)", "z (mm)"), #hide
                                                  ("sagittal, x index 32", sagittal, (2, 3), "y (mm)", "z (mm)"))) #hide
   ax = world_axis(fig, (1, j); title, xlabel=xl, ylabel=yl, limits=((-33, 33), (-33, 33))) #hide
-  world_image!(ax, s; coords, colorrange=(0, 1.2)) #hide
+  world_image!(ax, s; coords, colorrange=(0, 1.25)) #hide
 end #hide
 save("explore_slices.png", fig) #hide
 nothing #hide
@@ -129,7 +131,7 @@ fig = Figure(size=(1000, 360)) #hide
 ax = Axis(fig[1, 1]; aspect=DataAspect(), title="plane along the rod", xlabel="along the rod (mm)", #hide
           ylabel="across (mm)") #hide
 heatmap!(ax, 0.75 .* ((1:80) .- 40.5), 0.75 .* ((1:40) .- 20.5), parent(reformat)[:, :, 1]; colormap=:grays, #hide
-         colorrange=(0, 1.2)) #hide
+         colorrange=(0, 1.25)) #hide
 ax = Axis(fig[1, 2]; title="profile along the rod", xlabel="along the rod (mm)", ylabel="value") #hide
 lines!(ax, 0.5 .* ((1:120) .- 60.5), profile) #hide
 save("explore_rod.png", fig) #hide
@@ -137,6 +139,6 @@ nothing #hide
 # ![The plane along the rod and a profile along its axis](explore_rod.png)
 
 # In the plane the rod appears whole, 50 mm long, and the plane also cuts the edges of the two balls
-# (at the top and the bottom). The profile shows the value 1.2 of the rod over its length and the
+# (at the top and the bottom). The profile shows the value 1.25 of the rod over its length and the
 # body around it. Both are resampled with multilinear interpolation from voxels of 1 × 1 × 1.5 mm:
 # the edges of the rod are smoothed over about one voxel and show the steps of the voxels.

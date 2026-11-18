@@ -1,4 +1,6 @@
 using Documenter, Literate, TomoImages
+# loaded before makedocs, so that the methods of the extensions are documented
+using ImageGeoms, ImagePhantoms
 
 # Examples are Literate scripts in literate/<section>/, rendered to src/generated/<section>/
 # and run when the documentation is built.
@@ -11,7 +13,8 @@ end
 DocMeta.setdocmeta!(TomoImages, :DocTestSetup, :(using TomoImages); recursive=true)
 
 makedocs(;
-  modules=[TomoImages],
+  modules=[TomoImages, Base.get_extension(TomoImages, :TomoImagesImageGeomsExt),
+           Base.get_extension(TomoImages, :TomoImagesImagePhantomsExt)],
   sitename="TomoImages.jl",
   pagesonly=true,
   checkdocs=:exports,
@@ -46,6 +49,7 @@ makedocs(;
       "Transforms" => "api/transforms.md",
       "Images" => "api/images.md",
       "Resampling" => "api/resampling.md",
+      "ImageGeoms and ImagePhantoms" => "api/extensions.md",
       "Conventions of Formats and Packages" => "generated/reference/formats.md",
       "Related Packages" => "related.md",
     ],

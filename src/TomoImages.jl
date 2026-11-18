@@ -22,7 +22,7 @@ export GridAxis, NumericAxis, CategoricalAxis
 export AbstractTomoImage, TomoImage, geometry, meta, selectvalue
 export AbstractResampler, NearestResampler, LinearResampler, BSplineResampler, resample
 
-public spacename, worlddims, origin, direction, subgrid, compose, checkspaces
+public spacename, worlddims, origin, direction, subgrid, compose, checkspaces, support_mask
 public dims, griddims, unit, indexof
 public resample!, default_resampler, supports, resample_eltype, IndexMap, index_map
 
@@ -31,5 +31,13 @@ include("geometry/geometry.jl")
 include("transforms/transforms.jl")
 include("images/images.jl")
 include("resampling/resampling.jl")
+
+"""
+    support_mask(ig; space=DefaultSpace())
+
+The support mask of an image grid of another package as a [`TomoImage`](@ref) of `Bool` on its
+grid geometry: the voxels that are reconstructed. With ImageGeoms.jl loaded, for an `ImageGeom`.
+"""
+function support_mask end
 
 end

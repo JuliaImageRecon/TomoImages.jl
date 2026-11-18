@@ -32,9 +32,7 @@ combine images to read them, on the CPU and on GPUs.
   resamplers of other packages.
 - **Custom components**: other packages add spaces, resamplers and image types through multiple
   dispatch, without changing TomoImages.
-- Part of the [JuliaImageRecon](https://github.com/JuliaImageRecon) family, next to reconstruction
-  packages such as [CTOperators.jl](https://github.com/JuliaImageRecon/CTOperators.jl).
-
+- Part of the [JuliaImageRecon](https://github.com/JuliaImageRecon) family.
 ## Example
 
 ```julia

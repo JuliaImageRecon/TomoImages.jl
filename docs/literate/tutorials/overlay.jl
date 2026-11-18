@@ -7,7 +7,7 @@
 # [Grids, Spaces and Transforms](@ref) explains spaces and transforms, [Define a Space](@ref) how
 # packages define them.
 
-using TomoImages, CairoMakie
+using TomoImages, CairoMakie, ImagePhantoms
 include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
 nothing #hide
 
@@ -21,16 +21,14 @@ struct MPIScanner <: AbstractSpace end
 
 # ## The CT image
 #
-# 96 × 96 pixels of 0.5 mm in the CT scanner's coordinates. The anatomy: a body (attenuation 0.2)
-# with two bones (attenuation 1.0).
+# 96 × 96 pixels of 0.5 mm in the CT scanner's coordinates. The anatomy, from objects of
+# ImagePhantoms.jl, whose values add up where they overlap: a body (attenuation 0.25) with two bones
+# (0.75 more, so 1.0 in total).
 
 ct_grid = GridGeometry((96, 96); spacing=(0.5, 0.5), origin=(-23.75, -23.75), space=CTScanner())
-function anatomy(x, y)
-  hypot(x + 8, y - 2) < 3 || hypot(x - 9, y + 1) < 2.5 ? 1.0 :     # bones
-  (x / 20)^2 + (y / 14)^2 < 1 ? 0.2 : 0.0                          # body
-end
-ct = TomoImage([anatomy(index_to_world(ct_grid, (i, j))...) for i in 1:96, j in 1:96], ct_grid;
-               dims=(x=GridAxis(1), y=GridAxis(2)));
+anatomy = [ellipse((0.0, 0.0), (20.0, 14.0), 0.0, 0.25), circle((-8.0, 2.0), 3.0, 0.75),
+           circle((9.0, -1.0), 2.5, 0.75)]
+ct = phantom(ct_grid, anatomy);
 
 # ## The MPI image
 #

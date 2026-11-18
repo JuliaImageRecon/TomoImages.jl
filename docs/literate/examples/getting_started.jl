@@ -3,7 +3,7 @@
 # This page builds a grid, puts an image on it, selects parts of the image and resamples it onto a
 # second, rotated grid. [Grids, Spaces and Transforms](@ref) explains the conventions behind it.
 
-using TomoImages, CairoMakie
+using TomoImages, CairoMakie, ImagePhantoms
 include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
 nothing #hide
 
@@ -31,11 +31,16 @@ index_to_world(right_half, (1, 1)) == index_to_world(g, (33, 1))
 
 # ## An image
 #
-# A [`TomoImage`](@ref) wraps an array with its geometry. The values here come from a function of
-# the position `(x, y)` in millimeters: a disk of radius 6 mm (value 1) and a bar (value 0.5).
+# A [`TomoImage`](@ref) wraps an array with its geometry. Here the array comes from
+# [ImagePhantoms.jl](https://github.com/JuliaImageRecon/ImagePhantoms.jl): `phantom(g, objects)`
+# evaluates its objects at the center of every pixel of `g` and returns the image on `g`. A disk of
+# radius 6 mm (value 1) and a bar of 4 × 18 mm (value 0.5):
 
-shape(x, y) = (hypot(x - 3, y) < 6 ? 1.0 : 0.0) + (abs(x + 8) < 2 && abs(y) < 9 ? 0.5 : 0.0)
-img = TomoImage([shape(index_to_world(g, (i, j))...) for i in 1:64, j in 1:48], g);
+objects = [circle((3.0, 0.0), 6.0, 1.0), rect((-8.0, 0.0), (4.0, 18.0), 0.0, 0.5)]
+img = phantom(g, objects);
+
+# Any array of the size of the grid works as well, for example values computed from the positions
+# of the pixels: `TomoImage([f(index_to_world(g, (i, j))...) for i in 1:64, j in 1:48], g)`.
 
 # Every dimension has a name; without names they are `x1, x2, ...`. The function that returns them,
 # `dims`, is not exported, since DimensionalData.jl exports one of the same name:

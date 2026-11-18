@@ -91,15 +91,23 @@ sizes, deltas, offsets = (128, 96, 40), (0.5, -0.5, 1.0), (0.0, 0.5, -2.0)
 imagegeoms(i, d) = ((i - 1) - ((sizes[d] - 1) / 2 + offsets[d])) * deltas[d];
 
 # The origin is the position of voxel 1 along every axis; the spacing is the magnitude of `Δ`, and
-# its sign goes into the direction:
+# its sign goes into the direction. With ImageGeoms.jl loaded, `GridGeometry(ig)` does this
+# conversion (see [ImageGeoms and ImagePhantoms](@ref)), and `ImageGeom(g)` the
+# reverse for axis-aligned grids:
 
-g = GridGeometry(sizes; spacing=abs.(deltas), origin=[imagegeoms(1, d) for d in 1:3],
-                 direction=Diagonal(collect(sign.(deltas))))
+using ImageGeoms
+ig = ImageGeom(sizes, deltas, offsets)
+g = GridGeometry(ig)
+spacing(g), TomoImages.direction(g)[:, 2]
+
+#-
+
 all(index_to_world(g, (i, j, k)) ≈ [imagegeoms(i, 1), imagegeoms(j, 2), imagegeoms(k, 3)]
     for i in (1, 128), j in (1, 50), k in (1, 40))
 
 # ImageGeoms.jl has no coordinate system; the geometry gets the [`DefaultSpace`](@ref) unless the
-# scanner's space is known.
+# scanner's space is known (`GridGeometry(ig; space)`). The support mask of an `ImageGeom` becomes a
+# separate image on the same grid, [`TomoImages.support_mask`](@ref)`(ig)`.
 #
 #
 # ## References

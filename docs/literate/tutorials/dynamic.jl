@@ -10,7 +10,7 @@
 # [Explore a Tomographic Image](@ref) introduces the basics; [Grids, Spaces and Transforms](@ref)
 # explains the conventions.
 
-using TomoImages, CairoMakie
+using TomoImages, CairoMakie, ImagePhantoms
 include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
 nothing #hide
 
@@ -24,12 +24,9 @@ nothing #hide
 g = GridGeometry((32, 32); spacing=(2.0, 2.0), origin=(-31.0, -31.0))
 times = NumericAxis(0.05 .* (0:59); unit="s")
 bolus(t, t0) = t > t0 ? ((t - t0) / 0.4)^2 * exp(-(t - t0) / 0.4) : 0.0
-vessel_a(x, y) = hypot(x + 10, y) < 6
-vessel_b(x, y) = hypot(x - 13, y - 5) < 5
-function concentration(x, y, t)
-  vessel_a(x, y) * bolus(t, 0.2) + vessel_b(x, y) * 0.6 * bolus(t, 0.8)
-end
-data = [concentration(index_to_world(g, (i, j))..., t) for i in 1:32, j in 1:32, t in times]
+vessel_a = phantom(g, [circle((-10.0, 0.0), 6.0, 1.0)])     # 1 inside the vessel, 0 outside
+vessel_b = phantom(g, [circle((13.0, 5.0), 5.0, 1.0)])
+data = [vessel_a[i, j] * bolus(t, 0.2) + vessel_b[i, j] * 0.6 * bolus(t, 0.8) for i in 1:32, j in 1:32, t in times]
 dyn = TomoImage(data, g; dims=(x=GridAxis(1), y=GridAxis(2), time=times))
 summary(dyn)
 
@@ -79,9 +76,8 @@ nothing #hide
 # 2 mm inside the vessel wall:
 
 fine = GridGeometry((128, 128); spacing=(0.5, 0.5), origin=(-31.5, -31.5))
-label(x, y) = hypot(x + 10, y) < 4 ? 0x01 : hypot(x - 13, y - 5) < 3 ? 0x02 : 0x00
-labels = TomoImage([label(index_to_world(fine, (i, j))...) for i in 1:128, j in 1:128], fine;
-                   dims=(x=GridAxis(1), y=GridAxis(2)));
+drawn = phantom(fine, [circle((-10.0, 0.0), 4.0, 1.0), circle((13.0, 5.0), 3.0, 2.0)])
+labels = TomoImage(UInt8.(parent(drawn)), fine; dims=(x=GridAxis(1), y=GridAxis(2)));
 
 # A label map marks several regions at once, and they cannot overlap. A mask holds `true` or `false`
 # per pixel and marks one region. Comparing the label map with a label gives the mask of that
@@ -116,13 +112,11 @@ isapprox(geometry(labels), geometry(dyn))
 on_grid = resample(labels, geometry(dyn))
 eltype(on_grid), parent(resample(mask_a, geometry(dyn))) == parent(on_grid .== 1)
 
-# How the labels overlap the vessels: the vessels as the pixels of the dynamic grid whose centers lie
-# inside them, and for each label the fraction of its vessel it covers and the number of its pixels
-# outside the vessel:
+# How the labels overlap the vessels: for each label the fraction of its vessel's pixels it covers,
+# and the number of its pixels outside the vessel:
 
-inside(vessel) = [vessel(index_to_world(g, (i, j))...) for i in 1:32, j in 1:32]
 overlap(mask, vessel) = (covered=count(mask .& vessel) / count(vessel), outside=count(mask .& .!vessel))
-overlap(parent(on_grid) .== 1, inside(vessel_a)), overlap(parent(on_grid) .== 2, inside(vessel_b))
+overlap(parent(on_grid) .== 1, parent(vessel_a) .> 0), overlap(parent(on_grid) .== 2, parent(vessel_b) .> 0)
 
 # The labels cover the inner part of each vessel and no pixel outside it. In a reconstructed image
 # the pixels at the walls mix vessel and background (the partial volume effect); the labels leave
