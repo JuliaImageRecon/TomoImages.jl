@@ -103,3 +103,18 @@ end
   out = resample(LinearResampler(), img, GridGeometry((2, 2); origin=(5.0, 5.0)))
   @test eltype(out) == Float32 && all(iszero, parent(out))
 end
+
+@testitem "Resampling: element type of the index map" tags = [:resampling] begin
+  using TomoImages: index_map
+  g64 = GridGeometry((4, 4); spacing=(1.0, 1.0))
+  g32 = GridGeometry((4, 4); spacing=(0.5f0, 0.5f0), center=(0, 0))
+  # derived from the grids and the transform, or given
+  @test eltype(index_map(g32, g32).c) == Float32
+  @test eltype(index_map(g32, g64).c) == Float64
+  t = AffineTransform([1 0; 0 1], [0.5, 0.0]; source=DefaultSpace(), target=DefaultSpace())
+  @test eltype(index_map(g32, g32, t).c) == Float64
+  @test eltype(index_map(g64, g64; eltype=Float32).c) == Float32
+  # resampling Float32 data on Float64 grids stays in Float32
+  out = resample(TomoImage(rand(Float32, 4, 4), g64), g64)
+  @test eltype(out) == Float32
+end

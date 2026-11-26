@@ -8,8 +8,9 @@ take any `AbstractGeometry`; indexing images and [`resample`](@ref) need a [`Gri
 abstract type AbstractGeometry end
 
 """
-    GridGeometry(size; spacing=(1, ..., 1), origin=zeros(W), direction=first N axes, space=DefaultSpace())
-    GridGeometry(size; spacing, center, direction, space)
+    GridGeometry(size; spacing=(1, ..., 1), origin=zeros(W), direction=first N axes, space=DefaultSpace(),
+                 eltype=nothing)
+    GridGeometry(size; spacing, center, direction, space, eltype)
 
 A regular grid of `size` voxels (`N` index dimensions) in a coordinate space with `W >= N`
 dimensions. Positions in the space are called world coordinates. Voxel `i` (1-based) has its center
@@ -26,10 +27,12 @@ at
   rotated or reflected but never sheared; a flipped axis is a column with the opposite sign, never
   a negative spacing.
 * `space`: the coordinate space the origin and direction are given in (an [`AbstractSpace`](@ref)).
+* `eltype`: the floating-point type of spacing, origin and direction. By default it is derived
+  from the arguments that are given: the promotion of the floating-point types among `spacing`,
+  `origin`, `center` and `direction`. Integers and defaults do not count, so `spacing=(0.5f0,
+  0.5f0), center=(0, 0)` gives `Float32`; without any floating-point argument it is `Float64`.
 
 `W` is the length of `origin` (or `center`), or the number of rows of `direction`; both must agree.
-The element type is the floating-point promotion of spacing, origin and direction (integers give
-`Float64`).
 
 `W > N` describes a grid of lower dimension in a larger space, such as a slice of a 3D volume (see
 `g[inds...]` and [`TomoImages.subgrid`](@ref)). Lengths have no unit attached; all geometries of one
@@ -68,14 +71,15 @@ struct GridGeometry{N,W,T<:AbstractFloat,S,L} <: AbstractGeometry
   end
 end
 
-function GridGeometry(size::NTuple{N,Integer}; spacing=ntuple(_ -> 1.0, N), origin=nothing, center=nothing,
-                      direction=nothing, space=DefaultSpace()) where {N}
+function GridGeometry(size::NTuple{N,Integer}; spacing=nothing, origin=nothing, center=nothing, direction=nothing,
+                      space=DefaultSpace(), eltype=nothing) where {N}
   origin === nothing || center === nothing || throw(ArgumentError("give origin or center, not both"))
+  spacing === nothing || length(spacing) == N ||
+    throw(ArgumentError("spacing needs $N entries, got $(length(spacing))"))
   W = origin !== nothing ? length(origin) : center !== nothing ? length(center) :
       direction !== nothing ? Base.size(direction, 1) : N
-  T = geom_eltype(promote_type(eltype(spacing), input_eltype(origin), input_eltype(center), input_eltype(direction)))
-  length(spacing) == N || throw(ArgumentError("spacing needs $N entries, got $(length(spacing))"))
-  sp = SVector{N,T}(Tuple(spacing))
+  T = grid_eltype(eltype, spacing, origin, center, direction)
+  sp = spacing === nothing ? ones(SVector{N,T}) : SVector{N,T}(Tuple(spacing))
   D = direction === nothing ? SMatrix{W,N,T}(ntuple(k -> T((k - 1) % W == div(k - 1, W)), W * N)) :
       SMatrix{W,N,T}(direction)
   o = origin !== nothing ? SVector{W,T}(Tuple(origin)) :
@@ -84,10 +88,20 @@ function GridGeometry(size::NTuple{N,Integer}; spacing=ntuple(_ -> 1.0, N), orig
   GridGeometry{N,W,T,typeof(space),W * N}(Int.(size), sp, o, D, space)
 end
 
-# the element type of a geometry from its inputs, on types only so that it is inferred
-input_eltype(::Nothing) = Float64
-input_eltype(x) = eltype(x)
-geom_eltype(::Type{T}) where {T} = float(T) <: AbstractFloat ? float(T) : Float64
+# The element type of a grid: the one given, else the promotion of the floating-point types among the
+# arguments given (integers and defaults do not count), else Float64. On types only, so that it is inferred.
+grid_eltype(::Type{T}, args...) where {T<:AbstractFloat} = T
+grid_eltype(T, args...) = throw(ArgumentError("eltype must be a floating-point type, got $T"))
+function grid_eltype(::Nothing, args...)
+  T = promote_type(map(given_float, args)...)
+  T === Union{} ? Float64 : T
+end
+
+given_float(::Nothing) = Union{}
+given_float(x) = float_part(promoted_eltype(x))
+promoted_eltype(x::Tuple) = promote_type(map(typeof, x)...)
+promoted_eltype(x) = Base.eltype(x)
+float_part(::Type{T}) where {T} = T <: AbstractFloat ? T : Union{}
 
 Base.size(g::GridGeometry) = g.size
 Base.size(g::GridGeometry, d::Integer) = g.size[d]

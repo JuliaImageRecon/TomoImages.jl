@@ -89,8 +89,10 @@ summary(selectvalue(mpi; contrast="tracer B", time=0.5)), TomoImages.griddims(mp
 # * The columns of the direction are orthonormal. Values read from files in `Float32` are
 #   accepted.
 # * A 2D slice in a 3D space has an origin of length 3 and a 3 × 2 direction.
-# * The element type of the geometry follows the numbers given for spacing, origin and direction
-#   (integers give `Float64`).
+# * The element type of the geometry follows the floating-point numbers given for spacing, origin,
+#   center and direction; integers do not count, and without any floating-point number it is
+#   `Float64`. Spacings read in `Float32` give a `Float32` grid; the keyword `eltype` chooses the
+#   type directly. `transform_geometry` keeps the type of the grid.
 # * The space says which coordinate system the positions are in: [`LPS`](@ref) or
 #   [`RAS`](@ref) where the scanner reports patient coordinates, a space of the package for scanner
 #   coordinates. Where the metadata relates the scanner to the patient, a method of

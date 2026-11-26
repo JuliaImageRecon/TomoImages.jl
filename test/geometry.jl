@@ -43,6 +43,52 @@ end
   @inferred GridGeometry((4, 3, 2); center=(0, 0, 0))
 end
 
+@testitem "GridGeometry: element type" tags = [:geometry] begin
+  # derived from the floating-point arguments given; integers and defaults do not count
+  @test eltype(GridGeometry((4, 4))) == Float64
+  @test eltype(GridGeometry((4, 4); center=(0, 0), direction=[0 -1; 1 0])) == Float64
+  @test eltype(GridGeometry((4, 4); spacing=(0.5f0, 0.5f0), center=(0, 0))) == Float32
+  @test eltype(GridGeometry((4, 4); origin=(1.0f0, 2.0f0))) == Float32
+  @test eltype(GridGeometry((4, 4); spacing=(1, 0.5f0))) == Float32
+  @test eltype(GridGeometry((4, 4); direction=Float32[0 -1; 1 0])) == Float32
+  # mixed floating-point types promote
+  @test eltype(GridGeometry((4, 4); spacing=(0.5f0, 0.5f0), origin=(1.0, 2.0))) == Float64
+  # the keyword overrides
+  g = GridGeometry((4, 4); spacing=(0.5, 0.5), center=(1.0, 2.0), eltype=Float32)
+  @test eltype(g) == Float32
+  @test fov_center(g) ≈ [1, 2]
+  @test eltype(GridGeometry((4, 4); eltype=Float16)) == Float16
+  @test_throws ArgumentError GridGeometry((4, 4); eltype=Int)
+  @test_throws ArgumentError GridGeometry((4, 4); spacing=(1.0, 1.0, 1.0))
+  @inferred GridGeometry((4, 3, 2); spacing=(0.5f0, 1.0f0, 2.0f0), center=(0, 0, 0))
+  # a type given as a keyword is inferred where it is a constant, as in a calling function
+  grid32() = GridGeometry((4, 3, 2); eltype=Float32)
+  @inferred grid32()
+end
+
+# Every function of a grid answers in the element type of the grid. The loop runs over the types the
+# way other tests run over array types; what depends on the type is written in terms of T (the
+# tolerance), so one set of assertions serves all types.
+@testitem "GridGeometry: functions keep the element type" tags = [:geometry] begin
+  for T in (Float16, Float32, Float64)
+    @testset "$T" begin
+      g = GridGeometry((8, 6, 4); spacing=T.((0.5, 1.0, 2.0)), center=(1, -2, 3), space=LPS())
+      ref = GridGeometry((8, 6, 4); spacing=(0.5, 1.0, 2.0), center=(1, -2, 3), space=LPS())
+      @test eltype(g) == T
+      @test eltype(index_to_world(g, (2, 3, 1))) == T
+      @test eltype(world_to_index(g, (0, 0, 0))) == T
+      @test eltype(fov(g)) == T && eltype(fov_center(g)) == T
+      @test eltype(axiscoords(g, 2)) == T
+      @test eltype(affine(g)) == T
+      @test eltype(g[2:2:8, :, 3]) == T && eltype(g[1, 2, 3]) == T
+      @test eltype(TomoImages.subgrid(g, (2:4, 1:6, 1:4))) == T
+      # the positions are those of the Float64 grid, to the precision of T
+      @test index_to_world(g, (8, 6, 4)) ≈ index_to_world(ref, (8, 6, 4)) rtol = 4eps(T)
+      @test fov_center(g) ≈ [1, -2, 3] rtol = 4eps(T)
+    end
+  end
+end
+
 @testitem "GridGeometry: direction" tags = [:geometry] begin
   using StaticArrays
   # index axis 1 along +y, index axis 2 along -x: a rotation by 90 degrees

@@ -33,6 +33,16 @@ end
     @test index_to_world(h, Tuple(i)) == t(index_to_world(g, Tuple(i)))
   end
   @test_throws ArgumentError transform_geometry(h, t)
+  # the result keeps the element type of the grid; the keyword chooses another
+  g32 = GridGeometry((4, 3, 2); spacing=(0.5f0, 1.0f0, 2.0f0), origin=(1.0f0, 2.0f0, 3.0f0), space=LPS())
+  h32 = transform_geometry(g32, t)
+  @test eltype(h32) == Float32
+  @test index_to_world(h32, (2, 3, 1)) == t(index_to_world(g32, (2, 3, 1)))
+  @test eltype(transform_geometry(g32, t; eltype=Float64)) == Float64
+  @inferred transform_geometry(g32, t)
+  # also when the transform is the one in the lower precision
+  t32 = AffineTransform(Float32[-1 0 0; 0 -1 0; 0 0 1], zeros(Float32, 3); source=LPS(), target=RAS())
+  @test eltype(transform_geometry(g, t32)) == Float64
   # only rotations and reflections keep a grid a grid
   shear = AffineTransform([1 0.5 0; 0 1 0; 0 0 1], zeros(3); source=LPS(), target=RAS())
   @test_throws ArgumentError transform_geometry(g, shear)

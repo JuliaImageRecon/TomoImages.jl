@@ -20,6 +20,17 @@
   @test eltype(m) == Bool && size(m) == (8, 8) && count(parent(m)) < 64
 end
 
+@testitem "ImageGeoms: element type" tags = [:extensions] begin
+  using ImageGeoms
+  # the voxel sizes decide; the offsets of an ImageGeom are always Float32 and do not lower a Float64
+  for T in (Float32, Float64)
+    ig = ImageGeom((8, 6), T.((0.5, -0.25)), (0.5, -1.0))
+    g = GridGeometry(ig)
+    @test eltype(g) == T
+    @test index_to_world(g, (8, 6)) ≈ [axis(ig, 1)[8], axis(ig, 2)[6]] rtol = 4eps(T)
+  end
+end
+
 @testitem "ImageGeoms: units" tags = [:extensions] begin
   using ImageGeoms, Unitful
   # spacings and positions with a unit become plain numbers in that unit
