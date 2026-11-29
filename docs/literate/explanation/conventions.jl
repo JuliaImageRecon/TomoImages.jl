@@ -24,7 +24,8 @@ nothing #hide
 # * The **origin** ``o`` is the center of the first voxel, not a corner and not the center of the
 #   grid.
 # * The **spacing** ``s`` is the distance between neighboring voxel centers along each index axis,
-#   always positive.
+#   positive. An axis with one voxel has no neighboring centers; there the spacing may also be 0
+#   (see Voxel size below).
 # * The **direction** ``D`` holds the unit directions of the index axes as columns, in world
 #   coordinates. It is a `W × N` matrix; usually `W = N`, more for a slice (below). Its columns are
 #   orthonormal: a grid can be rotated or reflected, never sheared or scaled. A grid whose index
@@ -35,7 +36,8 @@ nothing #hide
 #
 # The figure shows a grid of 6 × 4 pixels of 1 mm × 1.5 mm, rotated by 20 degrees: the tilted gray
 # lines are the pixel edges, the dots the pixel centers, the orange dot the origin, and the arrows
-# the two direction columns, each drawn two pixel spacings long.
+# the two direction columns, each drawn two pixel spacings long. The purple pixel shows the voxel
+# size (next section).
 
 c, s = cos(deg2rad(20)), sin(deg2rad(20))
 g = GridGeometry((6, 4); spacing=(1.0, 1.5), origin=(1.0, 0.5), direction=[c -s; s c])
@@ -45,16 +47,53 @@ nothing #hide
 # ![A rotated grid with its origin and direction](conventions_grid.png)
 
 # Derived quantities are computed by functions: [`affine`](@ref) (the matrix of the formula in
-# homogeneous coordinates), [`fov`](@ref) (the extent along each index axis, from edge to edge) and
-# [`fov_center`](@ref).
+# homogeneous coordinates), [`fov`](@ref) (the extent along each index axis, from edge to edge; see
+# Voxel size) and [`fov_center`](@ref).
 #
+# ## Voxel size
+#
+# The spacing places the voxel centers; the **voxel size** ``v`` ([`voxelsize`](@ref)) is the
+# extent, along each index axis, of the region a voxel stands for. By default it is the spacing: the
+# voxels touch, without gaps or overlap, as in the figure above. The keyword `voxelsize` sets a
+# different one, for example for slices thicker than their spacing (they overlap) or thinner (with
+# gaps between them):
+stack = GridGeometry((64, 64, 20); spacing=(0.5, 0.5, 1.0), voxelsize=(0.5, 0.5, 2.0))
+spacing(stack), voxelsize(stack), fov(stack)
+
+# The voxel size sets the outer boundary of the grid, not the positions of its voxels. Along an
+# index axis with ``n`` voxels:
+#
+# * [`fov`](@ref) is ``s \, (n - 1) + v``, from the outer edge of the first voxel to the outer edge
+#   of the last; with ``v = s`` this is ``s \, n``.
+# * `x in g` accepts positions up to ``v / 2`` beyond the outermost voxel centers. It checks only
+#   this outer boundary, so positions in gaps between voxels count as inside.
+# * [`isapprox`](@ref Base.isapprox(::GridGeometry, ::GridGeometry)) compares voxel sizes;
+#   selections (next section) and [`transform_geometry`](@ref) keep them.
+# * [`index_to_world`](@ref), [`world_to_index`](@ref), [`fov_center`](@ref) and
+#   [`axiscoords`](@ref) do not use it. Resamplers may (see Resampling below).
+#
+# On an axis with one voxel, such as a single slice, there is no distance between centers, so the
+# spacing moves no voxel center there. It is still the default of the voxel size: a single slice
+# with a spacing of 2 mm has a voxel size of 2 mm, unless `voxelsize` gives another. Spacing and
+# voxel size may be 0 on such an axis:
+#
+# * `world_to_index` gives the index 1 along an axis with spacing 0, wherever the position lies;
+#   with a positive spacing, a position off the slice center gets a fractional index there.
+# * `fov` and `in` throw if a voxel size is 0, since they need the extent of the voxels.
+single = GridGeometry((64, 64, 1); spacing=(0.5, 0.5, 0.0), origin=(0.0, 0.0, 5.0))
+world_to_index(single, (1.0, 2.0, 8.0)), voxelsize(single)
+
 # ## Selections and slices
 #
 # Indexing a geometry like an array selects voxels and keeps their positions: a range moves the
 # origin to its first voxel and multiplies the spacing by the size of its step; a negative step (a
-# reversed range) flips the direction column. An integer drops the dimension, and the result stays
-# in the space of the full grid: a slice of a 3D volume is a 2D grid in a 3D space, whose direction
-# is a 3 × 2 matrix. Its pixels keep their 3D positions, here in a rotated volume:
+# reversed range) flips the direction column. The voxel size stays: every second slice of a stack has
+# twice the spacing and the same thickness, so slices that touched before have gaps between them.
+#
+# An integer drops the dimension together with its spacing and voxel size, and the result stays in
+# the space of the full grid: a slice of a 3D volume is a 2D grid in a 3D space, whose direction is a
+# 3 × 2 matrix. A range such as `3:3` instead keeps the slice as a 3D grid of one voxel along that
+# axis, with its voxel size. The pixels of a slice keep their 3D positions, here in a rotated volume:
 
 volume = GridGeometry((8, 8, 4); spacing=(1.0, 1.0, 2.0), direction=[c -s 0; s c 0; 0 0 1])
 slice = volume[:, :, 3]
@@ -110,15 +149,19 @@ TomoImages.origin(ras), index_to_world(ras, (4, 1, 1)) == t(index_to_world(lps, 
 #
 # Resampling therefore needs the transform from the output space to the input space. In
 # registration terms the output is the grid of the fixed image and the input is the moving image,
-# and registration results are stored in this direction, from fixed to moving. For an affine
-# transform this is a convention, since its inverse is cheap. For a deformation field it decides
-# whether resampling needs an inverse that has no closed form.
+# and registration results are stored in this direction, from fixed to moving.
 #
-# The resamplers read the input over the extent of its voxels: up to half a voxel beyond the
-# outermost voxel centers they take the value at the edge, and farther out they write the keyword
-# `fillvalue` (default zero). Nearest-neighbor resampling keeps the element type and is the default
-# for integer and `Bool` images such as label maps and masks, whose values must not be averaged.
-# Multilinear interpolation is the default otherwise; it turns integers into `Float32`.
+# A resampler decides how to read the input at these positions; it receives the whole image and
+# may use the [`voxelsize`](@ref), for example to average over the thickness of a slice. Without a
+# resampler, `resample` chooses one by the element type: nearest neighbor for integer and `Bool`
+# images such as label maps and masks, whose values must not be averaged, and multilinear
+# interpolation otherwise, which turns integers into `Float32`.
+#
+# The resamplers of this package interpolate between the voxel centers of the input and read it up
+# to half a spacing beyond its outermost voxel centers: there they take the value at the edge, and
+# farther out they write the keyword `fillvalue` (default zero). They do not use the voxel size:
+# every output voxel gets the value at its center, and a slice is read half a spacing to each side,
+# whatever its thickness. So they refuse input images with a spacing of 0.
 #
 # ## Dimensions
 #

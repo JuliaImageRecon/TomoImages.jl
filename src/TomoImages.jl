@@ -15,7 +15,7 @@ import Interpolations
 const KA = KernelAbstractions
 
 export AbstractSpace, DefaultSpace, LPS, RAS
-export AbstractGeometry, GridGeometry, spacing, space, affine, index_to_world,
+export AbstractGeometry, GridGeometry, spacing, voxelsize, space, affine, index_to_world,
        world_to_index, fov, fov_center, axiscoords
 export AbstractSpatialTransform, AffineTransform, source, target, transform_between, transform_geometry
 export GridAxis, NumericAxis, CategoricalAxis

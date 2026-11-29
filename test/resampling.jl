@@ -118,3 +118,53 @@ end
   out = resample(TomoImage(rand(Float32, 4, 4), g64), g64)
   @test eltype(out) == Float32
 end
+
+# The resamplers of this package interpolate between voxel centers and do not use the voxel size:
+# they refuse inputs with spacing 0; any voxel size of input or target works.
+@testitem "Resampling: voxel size" tags = [:resampling] begin
+  struct Custom <: AbstractResampler end
+  TomoImages.supports(::Custom, img) = false
+  for T in (Float32, Float64)
+    @testset "$T" begin
+      vol = GridGeometry((4, 4, 4); spacing=T.((1, 1, 1)), origin=(0, 0, 0))
+      f(i, j, k) = T(i + 10j + 100k)
+      img = TomoImage([f(i, j, k) for i in 1:4, j in 1:4, k in 1:4], vol)
+      # a volume onto a slice with spacing 0 through the centers of z = 3: the values there
+      slice = GridGeometry((4, 4, 1); spacing=T.((1, 1, 0)), origin=(0, 0, 2))
+      for r in (NearestResampler(), LinearResampler(), BSplineResampler(1), BSplineResampler(3))
+        @test parent(resample(r, img, slice)) ≈ parent(img)[:, :, 3:3]
+      end
+      # the voxel size of the target does not change the values
+      thicktarget = GridGeometry((4, 4, 2); spacing=T.((1, 1, 1)), voxelsize=T.((1, 1, 3)), origin=(0, 0, 1))
+      @test parent(resample(img, thicktarget)) == parent(resample(img, GridGeometry((4, 4, 2); spacing=T.((1, 1, 1)),
+                                                                                 origin=(0, 0, 1))))
+      # every second voxel: the voxel size stays, the image is still an input
+      @test parent(resample(img[1:2:4, :, :], vol))[1, :, :] == parent(img)[1, :, :]
+      @test parent(resample(img[:, 2:2:2, :], vol[:, 2:2, :])) == parent(img)[:, 2:2, :]
+      # refused: spacing 0
+      s = TomoImage(ones(T, 4, 4, 1), slice)
+      for r in (NearestResampler(), LinearResampler(), BSplineResampler(1))
+        @test !TomoImages.supports(r, s)
+        @test_throws ArgumentError resample(r, s, vol)
+      end
+      @test occursin("positive spacing", (try resample(s, vol) catch e; e end).msg)
+      # the voxel size of the input is not used: a slice 2 thick with spacing 1 reads half a spacing
+      thick = TomoImage(ones(T, 4, 4, 1), GridGeometry((4, 4, 1); spacing=T.((1, 1, 1)), voxelsize=T.((1, 1, 2)),
+                                                       origin=(0, 0, 2)))
+      thin = TomoImage(ones(T, 4, 4, 1), GridGeometry((4, 4, 1); spacing=T.((1, 1, 1)), origin=(0, 0, 2)))
+      for r in (NearestResampler(), LinearResampler(), BSplineResampler(1))
+        @test TomoImages.supports(r, thick)
+        @test parent(resample(r, thick, vol)) == parent(resample(r, thin, vol))
+      end
+      # the hint is only for the resamplers of this package
+      @test !occursin("give the input grid", (try resample(Custom(), s, vol) catch e; e end).msg)
+      # a slice whose voxel size is its spacing works: a slab one spacing thick
+      slab = TomoImage(ones(T, 4, 4, 1), GridGeometry((4, 4, 1); spacing=T.((1, 1, 2)), origin=(0, 0, 2)))
+      out = parent(resample(NearestResampler(), slab, vol))
+      @test all(==(1), out[:, :, 2:4]) && all(==(0), out[:, :, 1])
+      # the index map stays finite for an input axis with spacing 0, for resamplers of other packages
+      m = TomoImages.index_map(vol, slice)
+      @test all(isfinite, m.M) && all(isfinite, m.c) && m((2, 3, 4))[3] == 1
+    end
+  end
+end

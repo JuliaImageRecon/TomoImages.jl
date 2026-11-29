@@ -32,17 +32,24 @@ function world_axis(fig, pos; title="", limits=nothing, xlabel="x (mm)", ylabel=
   ax
 end
 
-# a grid with its pixel edges, pixel centers, origin and direction arrows
+# the four corners of the region of voxel (i, j) of a 2D grid: its center ± half the voxel size
+function voxel_corners(g, i, j)
+  c, D, v = index_to_world(g, (i, j)), TomoImages.direction(g), voxelsize(g)
+  [Point2f(c + D * (v .* [a, b])) for (a, b) in ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5))]
+end
+
+# a grid with its voxel regions, pixel centers, origin and direction arrows, and the voxel size of one
+# pixel
 function grid_figure(g)
   fig = Figure(size=(560, 460))
   ax = world_axis(fig, (1, 1); title="grid in its space")
   n1, n2 = size(g)
-  for i in 0.5:1:n1+0.5
-    lines!(ax, Point2f.([index_to_world(g, (i, 0.5)), index_to_world(g, (i, n2 + 0.5))]); color=:gray80)
-  end
-  for j in 0.5:1:n2+0.5
-    lines!(ax, Point2f.([index_to_world(g, (0.5, j)), index_to_world(g, (n1 + 0.5, j))]); color=:gray80)
-  end
+  poly!(ax, vec([voxel_corners(g, i, j) for i in 1:n1, j in 1:n2]); color=:transparent, strokecolor=:gray80,
+        strokewidth=1)
+  poly!(ax, voxel_corners(g, n1, n2); color=(:mediumpurple, 0.25), strokecolor=:mediumpurple, strokewidth=1)
+  v = voxelsize(g)
+  text!(ax, Point2f(index_to_world(g, (n1, n2 + 0.5))); text="voxel size $(v[1]) × $(v[2])", color=:mediumpurple,
+        fontsize=13, align=(:center, :bottom), offset=(0, 4))
   centers = [Point2f(index_to_world(g, (i, j))) for i in 1:n1, j in 1:n2]
   scatter!(ax, vec(centers); color=:gray50, markersize=5)
   o = Point2f(TomoImages.origin(g))

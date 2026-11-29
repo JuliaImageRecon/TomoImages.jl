@@ -1,8 +1,8 @@
 # Spaces and Grids
 
 A grid geometry places voxels in a coordinate space: voxel `i` has its center at
-`origin + direction * (spacing .* (i .- 1))`. The space names the coordinate system these positions
-are written in. [Grids, Spaces and Transforms](@ref) explains the conventions.
+`origin + direction * (spacing .* (i .- 1))`; `voxelsize` gives the extent of each voxel, by default
+the spacing. The space names the coordinate system these positions are written in. [Grids, Spaces and Transforms](@ref) explains the conventions.
 
 ```@docs
 TomoImages
@@ -29,6 +29,7 @@ A grid geometry, its parts, and the functions that map between voxel indices and
 AbstractGeometry
 GridGeometry
 spacing
+voxelsize
 TomoImages.origin
 TomoImages.direction
 space

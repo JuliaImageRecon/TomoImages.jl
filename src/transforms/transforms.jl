@@ -110,11 +110,11 @@ transform_between(s::RAS, t::LPS) = AffineTransform(Diagonal(SVector(-1.0, -1.0,
 
 The geometry of the same voxels as `g`, written in the space `target(t)`: the origin is mapped by
 `t` and the direction by its linear part, which must be orthogonal (a rotation or a reflection).
-The voxels do not move; only the coordinates they are described in change. The result keeps the
-element type of `g`, whatever that of the transform (a transform between conventions such as
-[`LPS`](@ref) to [`RAS`](@ref) is stored in `Float64`); the keyword `eltype` chooses another. The
-origin is mapped in `Float64` and rounded once. Throws an `ArgumentError` if the spaces do not fit
-or the linear part is not orthogonal (to within `64 * eps(Float32)`).
+The voxels do not move; only the coordinates they are described in change (size, spacing and
+voxel size are kept). The result keeps the element type of `g`, whatever that of the transform (a
+transform between conventions such as [`LPS`](@ref) to [`RAS`](@ref) is stored in `Float64`); the
+keyword `eltype` chooses another. The origin is mapped in `Float64` and rounded once. Throws an
+`ArgumentError` if the spaces do not fit or the linear part is not orthogonal (to within `64 * eps(Float32)`).
 """
 function transform_geometry(g::GridGeometry{N,W}, t::AffineTransform{W}; eltype=Base.eltype(g)) where {N,W}
   checkspaces(space(g), source(t), "transform_geometry needs a transform from the space of the grid")
@@ -122,6 +122,7 @@ function transform_geometry(g::GridGeometry{N,W}, t::AffineTransform{W}; eltype=
   maximum(abs, A' * A - I) <= 64 * eps(Float32) ||
     throw(ArgumentError("transform_geometry needs a rotation or reflection; the linear part of the transform " *
                         "is $(Matrix(t.A))"))
-  GridGeometry(size(g); spacing=Tuple(spacing(g)), origin=A * SVector{W,Float64}(origin(g)) + b,
+  GridGeometry(size(g); spacing=Tuple(spacing(g)), voxelsize=Tuple(voxelsize(g)),
+               origin=A * SVector{W,Float64}(origin(g)) + b,
                direction=A * SMatrix{W,N,Float64}(direction(g)), space=target(t), eltype)
 end

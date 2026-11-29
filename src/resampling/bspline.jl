@@ -1,4 +1,4 @@
-supports(::BSplineResampler, img) = parent(img) isa Array
+supports(::BSplineResampler, img) = parent(img) isa Array && isnothing(input_grid_problem(geometry(img)))
 
 # linear extrapolation as the boundary condition of the prefilter (degree 2 and 3)
 const ONGRID = Interpolations.Line(Interpolations.OnGrid())

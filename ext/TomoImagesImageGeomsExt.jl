@@ -27,13 +27,16 @@ end
 
 The `ImageGeom` of ImageGeoms.jl with the voxels of `g`, for a grid whose direction is diagonal with
 entries `±1` (axis-aligned, possibly flipped), with the support mask `mask` (default: all voxels).
-Throws an `ArgumentError` for other grids, since an `ImageGeom` has no direction. ImageGeoms stores
+Throws an `ArgumentError` for other grids, since an `ImageGeom` has no direction, and for a
+spacing of 0. An `ImageGeom` has no voxel size, so that of `g` is not kept. ImageGeoms stores
 offsets in `Float32`.
 """
 function ImageGeoms.ImageGeom(g::GridGeometry{N,W}; mask=trues(size(g))) where {N,W}
   D = TomoImages.direction(g)
   (W == N && D == Diagonal(diag(D)) && all(x -> abs(x) == 1, diag(D))) ||
     throw(ArgumentError("an ImageGeom has no direction; the grid must be axis-aligned (a diagonal direction of ±1)"))
+  all(>(0), spacing(g)) ||
+    throw(ArgumentError("an ImageGeom needs a positive spacing along every index axis, got $(Tuple(spacing(g)))"))
   deltas = Tuple(spacing(g) .* diag(D))
   offsets = ntuple(d -> -TomoImages.origin(g)[d] / deltas[d] - (size(g, d) - 1) / 2, N)
   ImageGeom(size(g), deltas, offsets, mask)

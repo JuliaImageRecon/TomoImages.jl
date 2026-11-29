@@ -14,9 +14,12 @@ using TomoImages
 # size, the position of its center and the directions of its axes. A [`GridGeometry`](@ref) needs
 # the spacing, the center of the *first* voxel and the directions:
 #
-# * spacing = field of view ./ matrix size, where the field of view spans from the outer edge of the
-#   first voxel to the outer edge of the last. With gaps between slices, the spacing along the slices
-#   is the distance between slice centers, not the slice thickness;
+# * spacing = field of view ./ matrix size, where the field of view spans from the outer edge of
+#   the first voxel to the outer edge of the last. This holds where the voxels touch. Along slices
+#   with gaps or overlap, the spacing is the distance between slice centers, and the slice thickness
+#   is the keyword `voxelsize`; the field of view is then spacing .* (matrix size .- 1) .+
+#   voxelsize. A single slice has no distance between centers; its spacing is the default of its
+#   voxel size, so a spacing equal to the slice thickness gives the slice that voxel size;
 # * origin = center - direction * (spacing .* (matrix size .- 1) ./ 2).
 #
 # ## MRI: an oblique volume

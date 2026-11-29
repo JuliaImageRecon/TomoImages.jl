@@ -126,3 +126,11 @@ end
   @test TomoImages.dims(s) == (x=GridAxis(1), z=GridAxis(2))
   @test geometry(s) == g[:, 3, :]
 end
+
+@testitem "TomoImage: indexing keeps the voxel size" tags = [:images] begin
+  g = GridGeometry((4, 3, 2); spacing=(1.0, 1.0, 1.0), voxelsize=(1.0, 1.0, 3.0))
+  img = TomoImage(rand(4, 3, 2), g)
+  @test voxelsize(geometry(img[:, :, 1:1])) == [1, 1, 3]
+  @test voxelsize(geometry(img[:, 2, :])) == [1, 3]
+  @test voxelsize(geometry(view(img, 1:2:3, :, :))) == [1, 1, 3]
+end

@@ -8,9 +8,9 @@ take any `AbstractGeometry`; indexing images and [`resample`](@ref) need a [`Gri
 abstract type AbstractGeometry end
 
 """
-    GridGeometry(size; spacing=(1, ..., 1), origin=zeros(W), direction=first N axes, space=DefaultSpace(),
-                 eltype=nothing)
-    GridGeometry(size; spacing, center, direction, space, eltype)
+    GridGeometry(size; spacing=(1, ..., 1), voxelsize=spacing, origin=zeros(W),
+                 direction=first N axes, space=DefaultSpace(), eltype=nothing)
+    GridGeometry(size; spacing, voxelsize, center, direction, space, eltype)
 
 A regular grid of `size` voxels (`N` index dimensions) in a coordinate space with `W >= N`
 dimensions. Positions in the space are called world coordinates. Voxel `i` (1-based) has its center
@@ -18,7 +18,17 @@ at
 
     x = origin + direction * (spacing .* (i .- 1))
 
-* `spacing`: the distance between voxel centers along each index axis, positive (default 1).
+* `spacing`: the distance between voxel centers along each index axis (default 1), positive. An
+  axis with one voxel has no distance between centers; there the spacing moves no voxel center and
+  may also be 0. It is still the default of `voxelsize` and scales the fractional indices of
+  [`world_to_index`](@ref) along that axis.
+* `voxelsize`: the extent, along each index axis, of the region a voxel stands for, such as the
+  thickness of a slice (default: the spacing). It sets the outer boundary of the grid
+  ([`fov`](@ref), `in`), not the positions of the voxels, and may differ from the spacing
+  (overlapping slices, gaps between slices). It may be 0 only on an axis with one voxel; `fov` and
+  `in` throw if it is 0 along any axis. `isapprox` compares it, and selections (`g[inds...]`) and
+  [`transform_geometry`](@ref) keep it. The resamplers of this package do not use it (see
+  [`LinearResampler`](@ref)).
 * `origin`: the center of the first voxel, in the space (default 0); its length is `W`.
 * `center`: instead of `origin`, the center of the grid ([`fov_center`](@ref)), for example
   `center=(0, 0, 0)` for a volume centered in its space.
@@ -27,10 +37,11 @@ at
   rotated or reflected but never sheared; a flipped axis is a column with the opposite sign, never
   a negative spacing.
 * `space`: the coordinate space the origin and direction are given in (an [`AbstractSpace`](@ref)).
-* `eltype`: the floating-point type of spacing, origin and direction. By default it is derived
-  from the arguments that are given: the promotion of the floating-point types among `spacing`,
-  `origin`, `center` and `direction`. Integers and defaults do not count, so `spacing=(0.5f0,
-  0.5f0), center=(0, 0)` gives `Float32`; without any floating-point argument it is `Float64`.
+* `eltype`: the floating-point type of spacing, voxel size, origin and direction. By default it is
+  derived from the arguments that are given: the promotion of the floating-point types among
+  `spacing`, `voxelsize`, `origin`, `center` and `direction`. Integers and defaults do not count, so
+  `spacing=(0.5f0, 0.5f0), center=(0, 0)` gives `Float32`; without any floating-point argument it is
+  `Float64`.
 
 `W` is the length of `origin` (or `center`), or the number of rows of `direction`; both must agree.
 
@@ -38,9 +49,11 @@ at
 `g[inds...]` and [`TomoImages.subgrid`](@ref)). Lengths have no unit attached; all geometries of one
 application use the same (mm by convention).
 
-Throws an `ArgumentError` for sizes or spacings that are not positive, a non-finite origin, both
-`origin` and `center`, or a direction whose columns are not orthonormal to within
-`64 * eps(Float32)` (so that directions stored in `Float32` pass).
+Throws an `ArgumentError` for: sizes that are not positive; spacings or voxel sizes that are
+negative, not finite, or 0 on an axis with more than one voxel; `spacing` or `voxelsize` with other
+than `N` entries; a non-finite origin; both `origin` and `center`; an `eltype` that is not a
+floating-point type; or a direction whose columns are not orthonormal to within `64 * eps(Float32)`
+(so that directions stored in `Float32` pass). A spacing or voxel size of `-0.0` is stored as `0.0`.
 
 # Example
 ```julia
@@ -52,40 +65,52 @@ fov_center(g)                               # (0, 0, 0)
 struct GridGeometry{N,W,T<:AbstractFloat,S,L} <: AbstractGeometry
   size::NTuple{N,Int}
   spacing::SVector{N,T}
+  voxelsize::SVector{N,T}
   origin::SVector{W,T}
   direction::SMatrix{W,N,T,L}
   space::S
 
-  function GridGeometry{N,W,T,S,L}(size, spacing, origin, direction, space) where {N,W,T,S,L}
+  function GridGeometry{N,W,T,S,L}(size, spacing, voxelsize, origin, direction, space) where {N,W,T,S,L}
+    # -0.0 becomes 0.0, so that equal grids compare equal
+    spacing, voxelsize = spacing .+ zero(T), voxelsize .+ zero(T)
     W >= N || throw(ArgumentError("a grid of $N index dimensions needs a space of at least $N dimensions, got $W"))
     all(>(0), size) || throw(ArgumentError("size must be positive, got $size"))
-    all(s -> s > 0 && isfinite(s), spacing) ||
-      throw(ArgumentError("spacing must be positive and finite, got $(Tuple(spacing)); a flipped axis is a " *
-                          "direction column with the opposite sign"))
+    # 0 only on an axis with one voxel, where no distance between centers exists
+    valid(v, n) = isfinite(v) && (v > 0 || (iszero(v) && n == 1))
+    all(map(valid, Tuple(spacing), size)) ||
+      throw(ArgumentError("spacing must be positive and finite (0 only on an axis with one voxel), got " *
+                          "$(Tuple(spacing))" *
+                          (any(<(0), spacing) ? "; a flipped axis is a direction column with the opposite sign" : "")))
+    all(map(valid, Tuple(voxelsize), size)) ||
+      throw(ArgumentError("voxelsize must be positive and finite (0 only on an axis with one voxel), got " *
+                          "$(Tuple(voxelsize))"))
     all(isfinite, origin) || throw(ArgumentError("origin must be finite, got $(Tuple(origin))"))
     D = SMatrix{W,N,Float64}(direction)
     maximum(abs, D' * D - I) <= 64 * eps(Float32) ||
       throw(ArgumentError("the columns of direction must be orthonormal (rotations and reflections only), " *
                           "got $direction"))
-    new{N,W,T,S,L}(size, spacing, origin, direction, space)
+    new{N,W,T,S,L}(size, spacing, voxelsize, origin, direction, space)
   end
 end
 
-function GridGeometry(size::NTuple{N,Integer}; spacing=nothing, origin=nothing, center=nothing, direction=nothing,
-                      space=DefaultSpace(), eltype=nothing) where {N}
+function GridGeometry(size::NTuple{N,Integer}; spacing=nothing, voxelsize=nothing, origin=nothing, center=nothing,
+                      direction=nothing, space=DefaultSpace(), eltype=nothing) where {N}
   origin === nothing || center === nothing || throw(ArgumentError("give origin or center, not both"))
   spacing === nothing || length(spacing) == N ||
     throw(ArgumentError("spacing needs $N entries, got $(length(spacing))"))
+  voxelsize === nothing || length(voxelsize) == N ||
+    throw(ArgumentError("voxelsize needs $N entries, got $(length(voxelsize))"))
   W = origin !== nothing ? length(origin) : center !== nothing ? length(center) :
       direction !== nothing ? Base.size(direction, 1) : N
-  T = grid_eltype(eltype, spacing, origin, center, direction)
+  T = grid_eltype(eltype, spacing, voxelsize, origin, center, direction)
   sp = spacing === nothing ? ones(SVector{N,T}) : SVector{N,T}(Tuple(spacing))
+  vs = voxelsize === nothing ? sp : SVector{N,T}(Tuple(voxelsize))
   D = direction === nothing ? SMatrix{W,N,T}(ntuple(k -> T((k - 1) % W == div(k - 1, W)), W * N)) :
       SMatrix{W,N,T}(direction)
   o = origin !== nothing ? SVector{W,T}(Tuple(origin)) :
       center !== nothing ? SVector{W,T}(Tuple(center)) - D * (sp .* (SVector{N,T}(size) .- one(T)) ./ 2) :
       zeros(SVector{W,T})
-  GridGeometry{N,W,T,typeof(space),W * N}(Int.(size), sp, o, D, space)
+  GridGeometry{N,W,T,typeof(space),W * N}(Int.(size), sp, vs, o, D, space)
 end
 
 # The element type of a grid: the one given, else the promotion of the floating-point types among the
@@ -118,9 +143,20 @@ worlddims(::GridGeometry{N,W}) where {N,W} = W
 """
     spacing(g)
 
-The distance between voxel centers along each index axis of `g`.
+The distance between voxel centers along each index axis of `g`; it may be 0 on an axis with one
+voxel (see [`GridGeometry`](@ref)).
 """
 spacing(g::GridGeometry) = g.spacing
+
+"""
+    voxelsize(g)
+
+The extent of the voxels of `g` along each index axis: of the region a voxel stands for, such as
+the thickness of a slice. By default it is the spacing; it may be 0 on an axis with one voxel. It
+sets the outer boundary of the grid ([`fov`](@ref), `in`), not the positions of the voxels (see
+[`GridGeometry`](@ref)).
+"""
+voxelsize(g::GridGeometry) = g.voxelsize
 
 """
     origin(g)
@@ -156,11 +192,13 @@ Integer indices give voxel centers.
     world_to_index(g, x)
 
 The continuous voxel index of the position `x` in the space of `g`: the inverse of
-[`index_to_world`](@ref). For a grid of lower dimension than its space (a slice), `x` is first
-projected onto the plane of the grid.
+[`index_to_world`](@ref), except along an axis with spacing 0 (one voxel), where the index is 1
+wherever `x` lies. For a grid of lower dimension than its space (a slice), `x` is first projected
+onto the plane of the grid.
 """
 @inline world_to_index(g::GridGeometry{N,W,T}, x) where {N,W,T} =
-  (g.direction' * (SVector{W,T}(Tuple(x)) - g.origin)) ./ g.spacing .+ one(T)
+  map((d, s) -> ifelse(iszero(s), zero(T), d / s) + one(T),
+      g.direction' * (SVector{W,T}(Tuple(x)) - g.origin), g.spacing)
 
 """
     affine(g)
@@ -180,9 +218,20 @@ end
     fov(g)
 
 The extent of the grid along each index axis, from the outer edge of the first voxel to the outer
-edge of the last: `spacing .* size`.
+edge of the last: `spacing .* (size .- 1) .+ voxelsize`, computed as `spacing .* size` along axes
+whose voxel size is the spacing. Throws an `ArgumentError` if a voxel size is 0.
 """
-fov(g::GridGeometry) = g.spacing .* SVector(g.size)
+function fov(g::GridGeometry{N,W,T}) where {N,W,T}
+  check_voxelsize(g, "`fov`")
+  # spacing * size where the voxel size is the spacing, with one rounding
+  map((s, v, n) -> ifelse(v == s, s * n, s * (n - 1) + v), g.spacing, g.voxelsize, SVector{N,T}(g.size))
+end
+
+# operations that need the region of the voxels refuse a voxel size of 0
+check_voxelsize(g, what) =
+  any(iszero, voxelsize(g)) &&
+    throw(ArgumentError("$what needs a positive voxel size along every index axis, got $(Tuple(voxelsize(g))); " *
+                        "give the grid a positive `voxelsize`"))
 
 """
     fov_center(g)
@@ -210,13 +259,17 @@ end
 """
     isapprox(a::GridGeometry, b::GridGeometry; atol)
 
-Whether `a` and `b` describe the same voxels: the same size and space, and voxel centers that agree
-to within `atol` (a length in the unit of the geometries; default a thousandth of the smallest voxel
-spacing of `a`); only `atol` is accepted. The centers are compared at the corners of the grid, which determine an affine
-grid completely.
+Whether `a` and `b` describe the same voxels: the same size and space, voxel centers and voxel sizes
+that agree to within `atol` (a length in the unit of the geometries; default a thousandth of the
+smallest positive spacing of `a`, else of its smallest positive voxel size, else `sqrt(eps(T))`);
+only `atol` is accepted. The centers are compared at the corners of the grid, which determine an
+affine grid completely; so the spacing along an axis with one voxel, which moves no center, is not
+compared. The default tolerance comes from `a`, so `isapprox(a, b)` and `isapprox(b, a)` can
+differ.
 """
-function Base.isapprox(a::GridGeometry{N,W}, b::GridGeometry; atol=1e-3 * minimum(spacing(a))) where {N,W}
+function Base.isapprox(a::GridGeometry{N,W}, b::GridGeometry; atol=default_atol(a)) where {N,W}
   (size(a) == size(b) && worlddims(b) == W && space(a) == space(b)) || return false
+  all(map((u, v) -> abs(u - v) <= atol, voxelsize(a), voxelsize(b))) || return false
   for c in CartesianIndices(ntuple(_ -> 2, N))
     i = ntuple(d -> c[d] == 1 ? 1 : size(a, d), N)
     sqrt(sum(abs2, index_to_world(a, i) - index_to_world(b, i))) <= atol || return false
@@ -224,16 +277,31 @@ function Base.isapprox(a::GridGeometry{N,W}, b::GridGeometry; atol=1e-3 * minimu
   true
 end
 
+# a thousandth of the smallest positive spacing, else of the smallest positive voxel size, else sqrt(eps)
+function default_atol(g::GridGeometry{N,W,T}) where {N,W,T}
+  smallest(v) = minimum(map(x -> x > 0 ? x : T(Inf), v))
+  s, v = smallest(spacing(g)), smallest(voxelsize(g))
+  isfinite(s) ? T(1e-3) * s : isfinite(v) ? T(1e-3) * v : sqrt(eps(T))
+end
+
 """
     in(x, g::GridGeometry)
 
-Whether the position `x` lies inside the voxels of `g`: within half a voxel beyond the outermost
-voxel centers along every index axis. For a grid of lower dimension than its space (a slice), `x` is
-projected onto the plane of the grid; its distance from the plane is not checked.
+Whether the position `x` lies within the outer boundary of the voxels of `g`: at most half a voxel
+size beyond the outermost voxel centers along every index axis. Positions in gaps between voxels
+(a voxel size below the spacing) count as inside. For a grid of lower dimension than its space (a
+slice), `x` is projected onto the plane of the grid; its distance from the plane is not checked.
+Throws an `ArgumentError` if a voxel size is 0.
 """
-function Base.in(x, g::GridGeometry{N}) where {N}
-  i = world_to_index(g, x)
-  all(k -> 0.5 <= i[k] <= size(g, k) + 0.5, 1:N)
+function Base.in(x, g::GridGeometry{N,W,T}) where {N,W,T}
+  check_voxelsize(g, "`x in g`")
+  # the distance from the first voxel center along each index axis
+  t = g.direction' * (SVector{W,T}(Tuple(x)) - g.origin)
+  all(1:N) do k
+    s, v, n = g.spacing[k], g.voxelsize[k], size(g, k)
+    # in voxel indices, as the resampling kernels check (0.5 <= i <= n + 0.5 where v == s)
+    s > 0 ? (h = v / (2s); i = t[k] / s + 1; 1 - h <= i <= n + h) : abs(t[k]) <= v / 2
+  end
 end
 
 Base.CartesianIndices(g::GridGeometry) = CartesianIndices(size(g))
@@ -246,10 +314,12 @@ Base.getindex(g::GridGeometry{N}, inds::Vararg{Union{Integer,AbstractRange{<:Int
     subgrid(g, inds)
 
 The geometry of the voxels `inds` of `g`: one entry per index dimension, an integer (the dimension
-is dropped), a range (kept, with its step) or a colon. Every selected voxel keeps its position in the space:
-the origin moves to the first selected voxel, the spacing is scaled by the step, and a range with a
-negative step flips the direction column. Dropping a dimension keeps the space, so the result may be
-a slice in a space of more dimensions.
+is dropped, with its spacing and voxel size), a range (kept, with its step) or a colon. Every
+selected voxel keeps its position in the space: the origin moves to the first selected voxel, the
+spacing is scaled by the absolute step (not for a range of one voxel), the voxel size is kept (so a
+step above 1 can leave gaps between the voxels), and a range with a negative step flips the
+direction column. Dropping a dimension keeps the space, so the result may be a slice in a space of
+more dimensions; a range such as `3:3` instead keeps the axis with one voxel and its voxel size.
 """
 function subgrid(g::GridGeometry{N}, I::Tuple) where {N}
   length(I) == N || throw(ArgumentError("need $N indices, got $(length(I))"))
@@ -286,16 +356,19 @@ function subgrid(g::GridGeometry{N,W,T}, ranges::NTuple{N,StepRange{Int,Int}}, k
     throw(ArgumentError("keep selects fewer than $M index axes"))
   end
   sz = map(d -> length(ranges[d]), kept)
-  sp = SVector{M,T}(map(d -> g.spacing[d] * abs(step(ranges[d])), kept))
+  # a range of one voxel keeps the spacing: there is no step between its voxels
+  sp = SVector{M,T}(map(d -> length(ranges[d]) == 1 ? g.spacing[d] : g.spacing[d] * abs(step(ranges[d])), kept))
+  vs = SVector{M,T}(map(d -> g.voxelsize[d], kept))
   D = SMatrix{W,M,T}(ntuple(i -> sign(step(ranges[kept[div(i - 1, W) + 1]])) *
                                   g.direction[mod(i - 1, W) + 1, kept[div(i - 1, W) + 1]], Val(W * M)))
-  GridGeometry{M,W,T,typeof(g.space),W * M}(sz, sp, index_to_world(g, map(first, ranges)), D, g.space)
+  GridGeometry{M,W,T,typeof(g.space),W * M}(sz, sp, vs, index_to_world(g, map(first, ranges)), D, g.space)
 end
 
 function Base.show(io::IO, ::MIME"text/plain", g::GridGeometry{N,W,T}) where {N,W,T}
   aligned = g.direction == SMatrix{W,N,T}(ntuple(k -> T((k - 1) % W == div(k - 1, W)), W * N))
   println(io, "GridGeometry ", join(g.size, "x"), " in ", spacename(g.space), " (", W, "D)")
   println(io, "  spacing:   ", Tuple(g.spacing))
+  g.voxelsize == g.spacing || println(io, "  voxelsize: ", Tuple(g.voxelsize))
   println(io, "  origin:    ", Tuple(g.origin))
   print(io, "  direction: ", aligned ? "axis-aligned" : string(Matrix(g.direction)))
 end

@@ -15,6 +15,12 @@
   @test ig2.dims == ig.dims && ig2.deltas == ig.deltas && ig2.offsets == ig.offsets
   # rotated grids have no ImageGeom
   @test_throws ArgumentError ImageGeom(GridGeometry((4, 4); direction=[0 -1; 1 0]))
+  # grids from an ImageGeom have voxels as large as the spacing, also along a flipped axis
+  @test voxelsize(g) == spacing(g) && all(>(0), voxelsize(g))
+  # an ImageGeom needs a positive spacing; it has no voxel size, so that of the grid is not kept
+  @test_throws ArgumentError ImageGeom(GridGeometry((4, 1); spacing=(1.0, 0.0)))
+  @test ImageGeom(GridGeometry((4, 1); voxelsize=(1.0, 2.0))).deltas == (1.0, 1.0)
+  @test ImageGeom(GridGeometry((4, 4); voxelsize=(1.0, 2.0))).deltas == (1.0, 1.0)
   # the support mask as a Bool image on the same grid
   m = TomoImages.support_mask(ImageGeom((8, 8), (1.0, 1.0), (0.0, 0.0), circle(ImageGeom((8, 8), (1.0, 1.0)))))
   @test eltype(m) == Bool && size(m) == (8, 8) && count(parent(m)) < 64
@@ -60,4 +66,14 @@ end
   @test eltype(phantom(g, [circle(1.0f0, 1.0f0)])) == Float32
   # objects must match the dimensions of the space
   @test_throws ArgumentError phantom(GridGeometry((4, 4, 4)), objects)
+  # oversampling spreads the points over the voxel size, not the spacing: a slab |z| < 1/2 covers a
+  # quarter of voxels 4 thick, and 2 of their 8 points along z (none on its edges)
+  slab = [cuboid((0, 0, 0), (100, 100, 1), (0, 0, 0), 1.0)]
+  thick = GridGeometry((1, 1, 2); spacing=(1.0, 1.0, 1.0), voxelsize=(1.0, 1.0, 4.0))
+  @test parent(phantom(thick, slab; oversample=8))[:] == [0.25, 0.25]
+  single = GridGeometry((1, 1, 1); spacing=(1.0, 1.0, 0.0), voxelsize=(1.0, 1.0, 4.0))
+  @test parent(phantom(single, slab; oversample=8))[1] == 0.25
+  # without oversampling the value at the center; with voxel size 0 no spread along that axis
+  @test parent(phantom(single, slab))[1] == 1
+  @test parent(phantom(GridGeometry((1, 1, 1); spacing=(1.0, 1.0, 0.0)), slab; oversample=8))[1] == 1
 end
