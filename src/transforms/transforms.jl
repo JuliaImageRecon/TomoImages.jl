@@ -1,11 +1,16 @@
 """
     AbstractSpatialTransform
 
-Supertype of transforms: maps from positions in one space (its [`source`](@ref)) to positions in
-another (its [`target`](@ref)). A transform implements `source(t)`, `target(t)` and `t(x)` for a
-point `x`, and `inv(t)` where it has an inverse. The functions of this package that take transforms
-([`resample`](@ref), [`TomoImages.compose`](@ref), [`transform_geometry`](@ref)) accept
-[`AffineTransform`](@ref)s.
+Supertype of transforms: relations from positions in one space (its [`source`](@ref)) to
+positions in another (its [`target`](@ref)). Every transform implements `source(t)` and `target(t)`.
+
+* A transform of points, such as [`AffineTransform`](@ref), implements `t(x)` for a point `x`, and
+  `inv(t)` where it has an inverse.
+* An [`AbstractVaryingTransform`](@ref) holds one transform per entry of an image dimension and has
+  no `t(x)`.
+
+[`resample`](@ref) and [`TomoImages.compose`](@ref) accept both kinds; [`transform_geometry`](@ref)
+takes an `AffineTransform`.
 
 [`resample`](@ref) takes a transform from the space of the output grid to the space of the image it
 reads.
@@ -24,7 +29,7 @@ transform from `target` back to `source`. Throws a `DimensionMismatch` if `A` is
 # Example
 ```julia
 # a rotation by 90 degrees about z and a shift of 120 mm along z, from LPS into the space of a scanner
-t = AffineTransform([0 -1 0; 1 0 0; 0 0 1], [0, 0, 120]; source=LPS(), target=MPIScanner())
+t = AffineTransform([0 -1 0; 1 0 0; 0 0 1], [0, 0, 120]; source=LPS(), target=Scanner())
 t([1.0, 0.0, 0.0])                          # [0, 1, 120]
 ```
 """
@@ -80,7 +85,8 @@ end
     t2 ∘ t1
 
 The transform that applies `t1` and then `t2`: from `source(t1)` to `target(t2)`. Throws an
-`ArgumentError` unless `target(t1) == source(t2)`.
+`ArgumentError` unless `target(t1) == source(t2)`. One of the two may be a [`TransformSeries`](@ref);
+the result is then the series of the compositions with each of its transforms.
 """
 function compose(t2::AffineTransform{W}, t1::AffineTransform{W}) where {W}
   checkspaces(target(t1), source(t2), "compose(t2, t1) needs the source of t2 to be the target of t1")
@@ -108,21 +114,89 @@ transform_between(s::RAS, t::LPS) = AffineTransform(Diagonal(SVector(-1.0, -1.0,
 """
     transform_geometry(g, t; eltype=eltype(g))
 
-The geometry of the same voxels as `g`, written in the space `target(t)`: the origin is mapped by
-`t` and the direction by its linear part, which must be orthogonal (a rotation or a reflection).
-The voxels do not move; only the coordinates they are described in change (size, spacing and
-voxel size are kept). The result keeps the element type of `g`, whatever that of the transform (a
-transform between conventions such as [`LPS`](@ref) to [`RAS`](@ref) is stored in `Float64`); the
-keyword `eltype` chooses another. The origin is mapped in `Float64` and rounded once. Throws an
-`ArgumentError` if the spaces do not fit or the linear part is not orthogonal (to within `64 * eps(Float32)`).
+The geometry of the same voxels as `g`, written in the space `target(t)`. The voxels do not move;
+only the coordinates they are described in change.
+
+* The origin is mapped by `t`.
+* The linear part `A` of `t` maps each direction column. The new direction column is that image
+  scaled to length 1. The spacing and the voxel size along the index axis are multiplied by its
+  length. Rotations and reflections keep them; a scaling scales them.
+* The images of the direction columns must be orthogonal, so that the result is a grid. A shear is
+  refused.
+
+The result keeps the element type of `g`, whatever that of the transform (a transform between
+conventions such as [`LPS`](@ref) to [`RAS`](@ref) is stored in `Float64`); the keyword `eltype`
+chooses another. The geometry is computed in `Float64` and rounded once. Throws an `ArgumentError`
+if the spaces do not fit, if the linear part maps an index axis to zero, or if the images of the
+direction columns are not orthogonal (to within `64 * eps(Float32)` relative to their lengths).
 """
 function transform_geometry(g::GridGeometry{N,W}, t::AffineTransform{W}; eltype=Base.eltype(g)) where {N,W}
   checkspaces(space(g), source(t), "transform_geometry needs a transform from the space of the grid")
   A, b = transform_parts(t, W)
-  maximum(abs, A' * A - I) <= 64 * eps(Float32) ||
-    throw(ArgumentError("transform_geometry needs a rotation or reflection; the linear part of the transform " *
-                        "is $(Matrix(t.A))"))
-  GridGeometry(size(g); spacing=Tuple(spacing(g)), voxelsize=Tuple(voxelsize(g)),
-               origin=A * SVector{W,Float64}(origin(g)) + b,
-               direction=A * SMatrix{W,N,Float64}(direction(g)), space=target(t), eltype)
+  M = A * SMatrix{W,N,Float64}(direction(g))
+  lengths = map(k -> sqrt(sum(abs2, M[:, k])), SVector{N}(1:N))
+  all(>(0), lengths) ||
+    throw(ArgumentError("transform_geometry needs a linear part that keeps every index axis, got $(Matrix(t.A))"))
+  D = M ./ lengths'
+  maximum(abs, D' * D - I) <= 64 * eps(Float32) ||
+    throw(ArgumentError("transform_geometry needs a linear part that keeps the index axes orthogonal (no shear); " *
+                        "the linear part of the transform is $(Matrix(t.A))"))
+  GridGeometry(size(g); spacing=Tuple(spacing(g) .* lengths), voxelsize=Tuple(voxelsize(g) .* lengths),
+               origin=A * SVector{W,Float64}(origin(g)) + b, direction=D, space=target(t), eltype)
 end
+
+"""
+    AbstractVaryingTransform
+
+Supertype of transforms that vary along a dimension of an image: one transform of points per entry
+of that dimension, for example per frame when an object moves through a scanner. All of them map
+from the same [`source`](@ref) to the same [`target`](@ref). A varying transform implements
+`source(t)`, `target(t)`, `length(t)`, `t[k]` (the transform of entry `k`) and
+[`TomoImages.seriesdim`](@ref)`(t)` (the name of the dimension). [`resample`](@ref) uses only these.
+"""
+abstract type AbstractVaryingTransform <: AbstractSpatialTransform end
+
+"""
+    seriesdim(t::AbstractVaryingTransform)
+
+The name of the image dimension along which `t` varies.
+"""
+function seriesdim end
+
+"""
+    TransformSeries(transforms; dim=:time)
+
+A varying transform given as a vector of transforms of points, one for every entry of the image
+dimension `dim`. `inv(ts)` is the series of the inverses. Throws an `ArgumentError` for an empty
+vector or for transforms between different spaces.
+
+# Example
+```julia
+# a bed that moves 2 mm along z per frame, from the scanner into the space of the bed
+ts = TransformSeries([AffineTransform(I(3), [0, 0, 2.0k]; source=Scanner(), target=Bed()) for k in 0:39])
+resample(img, bed_grid, inv(ts))   # every frame of `img` (dimension `time`) at its place on the bed
+```
+"""
+struct TransformSeries{T<:AbstractSpatialTransform} <: AbstractVaryingTransform
+  transforms::Vector{T}
+  dim::Symbol
+  function TransformSeries(transforms::AbstractVector{T}; dim::Symbol=:time) where {T<:AbstractSpatialTransform}
+    isempty(transforms) && throw(ArgumentError("a transform series needs at least one transform"))
+    s, d = source(first(transforms)), target(first(transforms))
+    all(t -> source(t) == s && target(t) == d, transforms) ||
+      throw(ArgumentError("all transforms of a series need the same source and target spaces"))
+    new{T}(Vector{T}(transforms), dim)
+  end
+end
+
+seriesdim(ts::TransformSeries) = ts.dim
+source(ts::TransformSeries) = source(first(ts.transforms))
+target(ts::TransformSeries) = target(first(ts.transforms))
+Base.length(ts::TransformSeries) = length(ts.transforms)
+Base.getindex(ts::TransformSeries, k::Integer) = ts.transforms[k]
+Base.inv(ts::TransformSeries) = TransformSeries(map(inv, ts.transforms); dim=ts.dim)
+compose(t2::AffineTransform, ts::TransformSeries) = TransformSeries([compose(t2, t) for t in ts.transforms]; dim=ts.dim)
+compose(ts::TransformSeries, t1::AffineTransform) = TransformSeries([compose(t, t1) for t in ts.transforms]; dim=ts.dim)
+# Base's composition operator with a series, written without the Unicode character
+(::typeof(getfield(Base, Symbol("\u2218"))))(t2::AffineTransform, ts::TransformSeries) = compose(t2, ts)
+(::typeof(getfield(Base, Symbol("\u2218"))))(ts::TransformSeries, t1::AffineTransform) = compose(ts, t1)

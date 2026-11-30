@@ -17,13 +17,13 @@ const KA = KernelAbstractions
 export AbstractSpace, DefaultSpace, LPS, RAS
 export AbstractGeometry, GridGeometry, spacing, voxelsize, space, affine, index_to_world,
        world_to_index, fov, fov_center, axiscoords
-export AbstractSpatialTransform, AffineTransform, source, target, transform_between, transform_geometry
+export AbstractSpatialTransform, AffineTransform, AbstractVaryingTransform, TransformSeries, source, target, transform_between, transform_geometry
 export GridAxis, NumericAxis, CategoricalAxis
 export AbstractTomoImage, TomoImage, geometry, meta, selectvalue
 export AbstractResampler, NearestResampler, LinearResampler, BSplineResampler, resample
 export AbstractSegmentation, Segmentation, Segment, LayerAxis, segments, segment, addsegment, removesegment
 
-public spacename, worlddims, origin, direction, subgrid, compose, checkspaces, support_mask
+public spacename, worlddims, origin, direction, subgrid, compose, checkspaces, support_mask, seriesdim
 public dims, griddims, unit, indexof, labels
 public resample!, default_resampler, supports, resample_eltype, IndexMap, index_map
 

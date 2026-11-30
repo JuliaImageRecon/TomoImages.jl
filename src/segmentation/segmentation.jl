@@ -347,7 +347,14 @@ end
 supports(::LinearResampler, ::AbstractSegmentation) = false
 supports(::BSplineResampler, ::AbstractSegmentation) = false
 
-function resample(r::AbstractResampler, seg::Segmentation, target::GridGeometry, t=nothing; kwargs...)
+# a method for varying transforms too: with the untyped `t` below, the method of AbstractTomoImage for
+# varying transforms would be ambiguous
+resample(r::AbstractResampler, seg::Segmentation, target::GridGeometry, t::AbstractVaryingTransform; kwargs...) =
+  resample_segments(r, seg, target, t; kwargs...)
+resample(r::AbstractResampler, seg::Segmentation, target::GridGeometry, t=nothing; kwargs...) =
+  resample_segments(r, seg, target, t; kwargs...)
+
+function resample_segments(r, seg, target, t; kwargs...)
   supports(r, seg) || throw(ArgumentError("$(nameof(typeof(r))) does not support $(summary(seg)); " *
                                           "labels are resampled with NearestResampler"))
   T = resample_eltype(r, eltype(seg))
