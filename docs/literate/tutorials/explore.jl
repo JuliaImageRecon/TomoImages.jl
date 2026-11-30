@@ -49,9 +49,9 @@ fov(g), fov_center(g)
 
 # ## Slices in millimeters
 #
-# Selecting one index of a dimension gives a 2D image that keeps its place in the volume. Index 20
-# along `z` gives the axial slice nearest to the center: with an even number of slices, no slice
-# lies exactly at the center, and this one lies at `z = -0.75` mm:
+# Selecting one index of a dimension gives a 2D image that keeps its place in the volume. With an
+# even number of slices, none lies exactly at the center. Index 20 along `z` is one of the two
+# slices nearest to it, at `z = -0.75` mm:
 
 axial, coronal, sagittal = img[z=20], img[y=32], img[x=32]
 index_to_world(geometry(axial), (1, 1))

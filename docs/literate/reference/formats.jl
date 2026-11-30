@@ -1,9 +1,9 @@
 # # Conventions of Formats and Packages
 #
-# File formats and other packages describe the placement of a grid with other numbers. This page
-# lists the conventions of the common ones and translates example values of each into a
-# [`GridGeometry`](@ref), checked against the format's own formula for the position of a voxel
-# (see the references at the end).
+# DICOM, NIfTI and ImageGeoms.jl each describe where the voxels of a grid lie, with their own numbers
+# and conventions. This page translates example values of each into a [`GridGeometry`](@ref). It
+# checks every translation against the format's own formula for the position of a voxel (see the
+# references at the end).
 
 using TomoImages, LinearAlgebra
 
@@ -105,10 +105,10 @@ spacing(g), TomoImages.direction(g)[:, 2]
 all(index_to_world(g, (i, j, k)) ≈ [imagegeoms(i, 1), imagegeoms(j, 2), imagegeoms(k, 3)]
     for i in (1, 128), j in (1, 50), k in (1, 40))
 
-# ImageGeoms.jl has no coordinate system; the geometry gets the [`DefaultSpace`](@ref) unless the
-# scanner's space is known (`GridGeometry(ig; space)`). The support mask of an `ImageGeom` becomes a
-# separate image on the same grid, [`TomoImages.support_mask`](@ref)`(ig)`.
-#
+# ImageGeoms.jl has no coordinate system. The geometry is in [`DefaultSpace`](@ref) unless a space is
+# passed: `GridGeometry(ig; space=...)`. The support mask of an `ImageGeom` becomes a separate image
+# on the same grid, [`TomoImages.support_mask`](@ref)`(ig)`. The way back, `ImageGeom(g)`, drops the
+# voxel size and stores the offsets in `Float32`, so a round trip is exact only up to that.
 #
 # ## References
 #

@@ -1,9 +1,9 @@
 # TomoImages.jl
 
-This package describes where the voxels of tomographic images lie: in which coordinate system, at
-which positions and in which orientation, and what their other dimensions are. Its types can be
-used by reconstruction packages to return their images and by packages that register, segment or
-combine images to read them, on the CPU and on GPUs.
+TomoImages.jl stores reconstructed images together with their place in space: where each voxel lies,
+the coordinate system of these positions, and what each dimension means. Reconstruction packages
+return their images in it; packages that register, segment or combine images read them, on the CPU
+or a GPU.
 
 [![](https://img.shields.io/badge/docs-dev-blue.svg)](https://JuliaImageRecon.github.io/TomoImages.jl/dev)
 [![Build Status](https://github.com/JuliaImageRecon/TomoImages.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/JuliaImageRecon/TomoImages.jl/actions/workflows/CI.yml?query=branch%3Amain)
@@ -14,25 +14,26 @@ combine images to read them, on the CPU and on GPUs.
 
 ## Features
 
-- **Grid geometries**: an origin (the center of the first voxel), a spacing, a direction matrix for
-  rotated and reflected grids, and the coordinate system (space) they are given in; any number of
-  dimensions, and slices that keep their place in the space of their volume.
+- **Grid geometries**: an origin (the center of the first voxel), a spacing, a voxel size and a
+  direction matrix for rotated and reflected grids, in a coordinate system called a space. Any
+  number of dimensions; a slice keeps its place in the space of its volume.
 - **Spaces as types**: a default space, the patient spaces LPS and RAS, and spaces that other
-  packages define, for example for the coordinates of a scanner. Images and transforms in different
-  spaces are only combined through a transform that connects them.
-- **Images with named dimensions**: a `TomoImage` wraps any array with its geometry, a name for
-  every dimension, coordinates or labels for the dimensions that are not part of the grid (time,
-  contrast, coil, echo), and metadata. Indexing, views, `permutedims`, `reverse` and broadcasting
-  keep the description.
+  packages define, for example for the coordinates of a scanner. Images in different spaces are
+  only combined through a transform that connects them.
+- **Images with named dimensions**: a `TomoImage` wraps any array with its geometry, a name for every
+  dimension, values or labels for the other dimensions (time, contrast, coil, echo), and metadata.
+  Operations that keep the voxels in place, such as indexing with ranges, broadcasting and
+  reductions, give images again.
 - **Transforms** between spaces, checked when they are composed or used.
-- **Resampling** onto any other grid, through a transform where the spaces differ: nearest neighbor
-  and multilinear interpolation as one
-  [KernelAbstractions.jl](https://github.com/JuliaGPU/KernelAbstractions.jl) kernel for CPUs and
-  GPUs, B-splines with [Interpolations.jl](https://github.com/JuliaMath/Interpolations.jl), and
-  resamplers of other packages.
-- **Custom components**: other packages add spaces, resamplers and image types through multiple
-  dispatch, without changing TomoImages.
+- **Resampling** onto another grid, through a transform if the spaces differ. Nearest-neighbor and
+  multilinear interpolation run in one
+  [KernelAbstractions.jl](https://github.com/JuliaGPU/KernelAbstractions.jl) kernel on CPUs and
+  GPUs. B-splines use [Interpolations.jl](https://github.com/JuliaMath/Interpolations.jl) on the
+  CPU. Other packages can add resamplers.
+- **Segmentations**: named segments, such as organs, on a grid; overlapping segments lie in layers.
+- **Extension**: other packages add spaces, resamplers and image types by subtyping.
 - Part of the [JuliaImageRecon](https://github.com/JuliaImageRecon) family.
+
 ## Example
 
 ```julia
@@ -49,18 +50,19 @@ coarse = GridGeometry((32, 32, 16); spacing=(1.0, 1.0, 2.0), origin=(-15.5, -15.
 resample(img, coarse)              # img on the coarse grid, multilinear interpolation
 ```
 
-On a GPU, wrap an array that lives on the GPU, e.g. a `CuArray`; resampling then runs there.
+On a GPU, wrap an array that lives on the GPU, such as a `CuArray`. Nearest-neighbor and linear
+resampling then run on the GPU.
 
 ## Installation
 
-TomoImages.jl is not registered yet:
+TomoImages.jl is not registered. Install it from GitHub:
 
 ```julia
 using Pkg
 Pkg.add(url="https://github.com/JuliaImageRecon/TomoImages.jl")
 ```
 
-## Community Standards
+## Community standards
 
 This project is part of the Julia community and follows the
 [Julia community standards](https://julialang.org/community/standards/).

@@ -1,9 +1,9 @@
 # # Grids, Spaces and Transforms
 #
-# This page explains what the numbers of a grid geometry mean, what a space adds to them, how
-# transforms connect spaces and how resampling uses them, and how an image describes its dimensions.
-# [Define a Space](@ref) and [Write a Resampler](@ref) show how to add spaces and resamplers;
-# [Conventions of Formats and Packages](@ref) compares the conventions with DICOM and NIfTI.
+# This page explains grids, spaces, transforms, resampling and the dimensions of an image.
+# [Wrap a Reconstruction in a TomoImage](@ref) applies these conventions. [Define a Space](@ref) and
+# [Write a Resampler](@ref) show how to add spaces and resamplers. [Conventions of Formats and
+# Packages](@ref) compares the conventions with DICOM and NIfTI.
 
 using TomoImages, CairoMakie
 include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
@@ -72,10 +72,8 @@ spacing(stack), voxelsize(stack), fov(stack)
 # * [`index_to_world`](@ref), [`world_to_index`](@ref), [`fov_center`](@ref) and
 #   [`axiscoords`](@ref) do not use it. Resamplers may (see Resampling below).
 #
-# On an axis with one voxel, such as a single slice, there is no distance between centers, so the
-# spacing moves no voxel center there. It is still the default of the voxel size: a single slice
-# with a spacing of 2 mm has a voxel size of 2 mm, unless `voxelsize` gives another. Spacing and
-# voxel size may be 0 on such an axis:
+# On an axis with one voxel, such as a single slice, the spacing moves no voxel center, but it is
+# still the default of the voxel size. Spacing and voxel size may be 0 on such an axis:
 #
 # * `world_to_index` gives the index 1 along an axis with spacing 0, wherever the position lies;
 #   with a positive spacing, a position off the slice center gets a fractional index there.
@@ -101,11 +99,11 @@ size(TomoImages.direction(slice)), index_to_world(slice, (2, 5)) == index_to_wor
 
 # ## Spaces
 #
-# The positions of a grid are numbers, and numbers only mean something in a coordinate system: the
-# coordinates of a CT scanner, those of an MPI scanner, or a patient space such as [`LPS`](@ref)
-# (`+x` toward the patient's left, `+y` posterior, `+z` superior) or [`RAS`](@ref) (`+x` right,
-# `+y` anterior, `+z` superior). The space of a grid names this coordinate system;
-# [`DefaultSpace`](@ref) stands for a single coordinate system that never meets another.
+# A position is a list of numbers. The numbers mean something only in a coordinate system, such as
+# that of a CT scanner, an MPI scanner or a patient. TomoImages calls a coordinate system a space.
+# [`LPS`](@ref) is the patient space of DICOM: `+x` points to the patient's left, `+y` to the back,
+# `+z` to the head. [`RAS`](@ref) flips `x` and `y`. A grid without the keyword `space` lies in
+# [`DefaultSpace`](@ref), which equals only itself.
 #
 # Two grids with the same numbers in different spaces describe different voxels, so
 # [`isapprox`](@ref Base.isapprox(::GridGeometry, ::GridGeometry)) returns `false` for them and
@@ -148,14 +146,13 @@ TomoImages.origin(ras), index_to_world(ras, (4, 1, 1)) == t(index_to_world(lps, 
 # gives some several, as soon as the grids differ in spacing or orientation.
 #
 # Resampling therefore needs the transform from the output space to the input space. In
-# registration terms the output is the grid of the fixed image and the input is the moving image,
-# and registration results are stored in this direction, from fixed to moving.
+# registration terms, the output is the grid of the fixed image and the input is the moving image.
 #
-# A resampler decides how to read the input at these positions; it receives the whole image and
-# may use the [`voxelsize`](@ref), for example to average over the thickness of a slice. Without a
+# A resampler decides how to read the input at these positions. It receives the input image and may
+# use its [`voxelsize`](@ref), for example to average over the thickness of a slice. Without a
 # resampler, `resample` chooses one by the element type: nearest neighbor for integer and `Bool`
-# images such as label maps and masks, whose values must not be averaged, and multilinear
-# interpolation otherwise, which turns integers into `Float32`.
+# images such as label maps and masks, and multilinear interpolation for all other element types.
+# An explicit `LinearResampler` on integer data returns `Float32`.
 #
 # The resamplers of this package interpolate between the voxel centers of the input and read it up
 # to half a spacing beyond its outermost voxel centers: there they take the value at the edge, and
@@ -176,3 +173,6 @@ TomoImages.origin(ras), index_to_world(ras, (4, 1, 1)) == t(index_to_world(lps, 
 # [`selectvalue`](@ref). An integer coordinate such as coil `3` is then never confused with the
 # third index. `permutedims` reorders the dimensions and keeps the geometry, since every grid
 # dimension names its index axis.
+#
+# Which array operations keep the grid, and which give a plain array, is listed under
+# [Image operations](@ref).

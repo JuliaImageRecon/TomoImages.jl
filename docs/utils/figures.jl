@@ -12,8 +12,11 @@ pixel_corners(g, i, j, coords) = [Point2f(index_to_world(g, (i + a, j + b))[coll
 function world_image!(ax, img; coords=(1, 2), colormap=:grays, colorrange=extrema(parent(img)), kwargs...)
   g = geometry(img)
   D = TomoImages.direction(g)
-  if size(D, 1) == 2 && D == [1 0; 0 1]
-    return heatmap!(ax, axiscoords(g, 1), axiscoords(g, 2), parent(img); colormap, colorrange, kwargs...)
+  # the index axes along the two drawn axes of the space (also a slice of a volume): a heatmap
+  if D[collect(coords), :] == [1 0; 0 1]
+    xs = [index_to_world(g, (i, 1))[coords[1]] for i in 1:size(g, 1)]
+    ys = [index_to_world(g, (1, j))[coords[2]] for j in 1:size(g, 2)]
+    return heatmap!(ax, xs, ys, parent(img); colormap, colorrange, kwargs...)
   end
   quads = [pixel_corners(g, i, j, coords) for i in 1:size(g, 1), j in 1:size(g, 2)]
   poly!(ax, vec(quads); color=vec(Float32.(parent(img))), colormap, colorrange, strokewidth=0, kwargs...)
@@ -66,3 +69,20 @@ end
 # the outline of a mask on an axis-aligned 2D grid, in world coordinates
 mask_outline!(ax, mask; kwargs...) = contour!(ax, axiscoords(geometry(mask), 1), axiscoords(geometry(mask), 2),
                                               Float32.(parent(mask)); levels=[0.5], kwargs...)
+
+# the outline of a mask on a 2D grid along the edges of its pixels (for coarse grids, where a contour
+# through the pixel centers looks smaller than the pixels), in the world coordinates `coords`
+function mask_edges!(ax, mask; coords=(1, 2), kwargs...)
+  g, m = geometry(mask), parent(mask)
+  n1, n2 = size(m)
+  inmask(i, j) = 1 <= i <= n1 && 1 <= j <= n2 && m[i, j]
+  w(i, j) = Point2f(index_to_world(g, (i, j))[collect(coords)])
+  pts = Point2f[]
+  for i in 0:n1, j in 1:n2   # edges between pixel (i, j) and (i + 1, j)
+    inmask(i, j) != inmask(i + 1, j) && append!(pts, [w(i + 0.5, j - 0.5), w(i + 0.5, j + 0.5)])
+  end
+  for i in 1:n1, j in 0:n2   # edges between pixel (i, j) and (i, j + 1)
+    inmask(i, j) != inmask(i, j + 1) && append!(pts, [w(i - 0.5, j + 0.5), w(i + 0.5, j + 0.5)])
+  end
+  linesegments!(ax, pts; kwargs...)
+end

@@ -56,7 +56,7 @@ mpi = TomoImage([tracer(index_to_world(mpi_grid, (i, j))...) for i in 1:20, j in
                 dims=(x=GridAxis(1), y=GridAxis(2)));
 
 # Taking the numbers of the MPI grid as CT coordinates, that is, overlaying the arrays as they are,
-# places the tracer at `t(p)` in the CT image, about 8 mm away from the bone it belongs to:
+# places the tracer at `t(p)` in the CT image, about 5 mm from `p`, where it really is:
 
 naive = TomoImage(parent(mpi), GridGeometry((20, 20); spacing=(2.0, 2.0), origin=(-19.0, -19.0), space=CTScanner()));
 
@@ -110,5 +110,5 @@ nothing #hide
 # ![The MPI image resampled onto the CT grid, over the CT image](overlay_result.png)
 
 # The cross marks `p`; the tracer is now next to the left bone. A pixel of the MPI image covers
-# 4 × 4 CT pixels, so the overlay is smooth but coarse: resampling places the values, it does not
-# add resolution.
+# 4 × 4 CT pixels. Linear interpolation makes the overlay smooth, but it cannot add detail finer than
+# the 2 mm MPI pixels.

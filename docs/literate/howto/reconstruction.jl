@@ -1,10 +1,9 @@
 # # Wrap a Reconstruction in a TomoImage
 #
-# A reconstruction ends with an array. This guide, for developers of reconstruction packages, turns
-# it into a [`TomoImage`](@ref) that carries where its voxels lie, what its dimensions are and
-# how it was made: an MRI reconstruction of an oblique volume with echoes and coils, and an MPI
-# reconstruction with contrasts and a time series. [Grids, Spaces and Transforms](@ref) explains
-# the conventions.
+# A reconstruction ends with an array. This guide wraps it in a [`TomoImage`](@ref). The image then
+# knows the positions of its voxels, the names of its dimensions and its metadata. The examples are
+# an oblique MRI volume with echoes and coils, and an MPI time series with contrasts.
+# [Grids, Spaces and Transforms](@ref) explains the conventions.
 
 using TomoImages
 
@@ -14,12 +13,11 @@ using TomoImages
 # size, the position of its center and the directions of its axes. A [`GridGeometry`](@ref) needs
 # the spacing, the center of the *first* voxel and the directions:
 #
-# * spacing = field of view ./ matrix size, where the field of view spans from the outer edge of
-#   the first voxel to the outer edge of the last. This holds where the voxels touch. Along slices
-#   with gaps or overlap, the spacing is the distance between slice centers, and the slice thickness
-#   is the keyword `voxelsize`; the field of view is then spacing .* (matrix size .- 1) .+
-#   voxelsize. A single slice has no distance between centers; its spacing is the default of its
-#   voxel size, so a spacing equal to the slice thickness gives the slice that voxel size;
+# * spacing = field of view ./ matrix size, when the voxels touch. The field of view spans from the
+#   outer edge of the first voxel to the outer edge of the last.
+# * Slices with gaps or overlap: the spacing is the distance between slice centers. Pass the slice
+#   thickness as `voxelsize`.
+# * A single slice: set its spacing to the slice thickness, which also gives it that voxel size.
 # * origin = center - direction * (spacing .* (matrix size .- 1) ./ 2).
 #
 # ## MRI: an oblique volume
@@ -52,8 +50,8 @@ img = TomoImage(reco, g;
                 meta=(quantity="MR signal", unit="a.u.", method="direct reconstruction"))
 summary(img)
 
-# A user of the image selects by name or by value, and every selection keeps its place: slice 4
-# has its center 2.5 mm below the center of the volume along the slice direction:
+# A user of the image selects by name or by value. A selection keeps the positions of its voxels:
+# slice 4 has its center 2.5 mm below the volume center, along the slice direction:
 
 summary(selectvalue(img; echo=10.0, coil=2)), fov_center(geometry(img[slice=4])) ≈ center - 2.5 * dir_slice
 
@@ -92,13 +90,12 @@ summary(selectvalue(mpi; contrast="tracer B", time=0.5)), TomoImages.griddims(mp
 # * The columns of the direction are orthonormal. Values read from files in `Float32` are
 #   accepted.
 # * A 2D slice in a 3D space has an origin of length 3 and a 3 × 2 direction.
-# * The element type of the geometry follows the floating-point numbers given for spacing, origin,
-#   center and direction; integers do not count, and without any floating-point number it is
-#   `Float64`. Spacings read in `Float32` give a `Float32` grid; the keyword `eltype` chooses the
-#   type directly. `transform_geometry` keeps the type of the grid.
+# * The element type of the geometry is the floating-point type of spacing, voxel size, origin,
+#   center and direction. Integers do not count. Without floating-point numbers it is `Float64`.
+#   The keyword `eltype` sets it directly. `transform_geometry` keeps the type of the grid.
 # * The space says which coordinate system the positions are in: [`LPS`](@ref) or
-#   [`RAS`](@ref) where the scanner reports patient coordinates, a space of the package for scanner
-#   coordinates. Where the metadata relates the scanner to the patient, a method of
+#   [`RAS`](@ref) where the scanner reports patient coordinates; a space defined by the package that
+#   reads the scanner data for scanner coordinates. Where the metadata relates the scanner to the patient, a method of
 #   [`transform_between`](@ref) makes that available.
 # * Every dimension has a name; non-grid dimensions have coordinates with a unit
 #   ([`NumericAxis`](@ref)) or labels ([`CategoricalAxis`](@ref)).

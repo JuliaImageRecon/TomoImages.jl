@@ -24,10 +24,10 @@ coarse = GridGeometry((16, 16); spacing=(2.0, 2.0), origin=(0.5, 0.5))
 nearest = resample(NearestResampler(), vessel, coarse)
 count(parent(nearest))
 
-# The figure shows why. The vessel (white) is the fine column at `x = 14` mm. The coarse pixels
-# (gray edges) have their centers in orange; the two coarse pixels next to the vessel have their
-# centers at `x = 12.5` and `14.5` mm, halfway between two fine columns. Nearest-neighbor
-# resampling reads the columns at `x = 13` and `x = 15` there, both next to the vessel:
+# The figure shows why. The vessel (white) is the fine column at `x = 14` mm, from 13.5 to 14.5 mm.
+# The coarse pixels have gray edges and orange centers. The vessel lies at the left edge of the
+# coarse pixel centered at `x = 14.5` mm. Nearest-neighbor resampling reads the fine column at
+# `x = 15` there. For the pixel at `x = 12.5` mm it reads `x = 13`. Both columns miss the vessel:
 
 fig = Figure(size=(820, 400)) #hide
 lim = ((-0.5, 31.5), (-0.5, 31.5)) #hide
@@ -45,13 +45,13 @@ nothing #hide
 
 # ## The resampler
 #
-# `AnyNeighbor` marks an output pixel if any of the input pixels around its position is marked. A
-# resampler implements [`TomoImages.resample!`](@ref). It fills the output array `out`: for every
-# output index `j`, `imap(j)` is the fractional index of the same position in the input. Both are
-# ordered as the index axes of the geometry, which for this resampler must also be the order of the
-# array dimensions. Positions farther than half a voxel outside the input get the keyword
-# `fillvalue`, which `resample` always passes; inside, as for the built-in resamplers, the outer
-# half voxel takes the edge.
+# `AnyNeighbor` marks an output pixel if any input pixel around its position is marked. A resampler
+# implements [`TomoImages.resample!`](@ref). It fills the output array `out`. For an output index
+# `j`, `imap(j)` is the fractional input index at the same position. Both use the order of the
+# geometry's index axes; this resampler also requires that order for the array dimensions.
+# Positions more than half a spacing outside the input get the keyword `fillvalue`, which
+# `resample` always passes. In the outer half spacing, the edge value is used, as in the resamplers
+# of this package.
 #
 # [`TomoImages.supports`](@ref) states which images it takes: `Bool` data in an `Array`, only grid
 # dimensions, in the order of the index axes. [`TomoImages.resample_eltype`](@ref) states that it
@@ -107,15 +107,17 @@ end #hide
 
 # ## Limits
 #
-# `AnyNeighbor` reads the 2 × 2 (in 3D 2 × 2 × 2) input voxels around a position. That covers every
-# input voxel of an output voxel only on grids at most twice as coarse; on coarser grids it misses
-# thin structures again. At a voxel center it reads that voxel and its neighbors in the positive
-# directions, so a mask grows by one voxel to that side. A resampler for any coarser grid reads all
-# input voxels within the extent of the output voxel instead, which the index map gives as well:
-# the columns of `imap.M` are the steps between neighboring output voxels in input voxels.
+# `AnyNeighbor` reads the 2 × 2 input voxels around a position (2 × 2 × 2 in 3D). On this grid, twice
+# as coarse with its centers halfway between input centers, that covers each output voxel. With
+# other offsets or coarser grids it misses input voxels, and thin structures get lost again. At a
+# voxel center it reads that voxel and its neighbors in the positive directions, so a mask grows by
+# one voxel to that side.
 #
-# The index map `imap` contains the two geometries and the transform, if any, so a resampler never
-# handles spaces or directions. For a GPU version, the loop becomes a KernelAbstractions kernel on
-# the backend of `out` (`KernelAbstractions.get_backend(out)`); the map is `isbits` and is passed as
-# an argument (see [`TomoImages.IndexMap`](@ref)), and its element type is that of the data, at
-# least `Float32`. The built-in kernel in `src/resampling/kernels.jl` is a model.
+# For coarser grids, a resampler reads every input voxel inside the output voxel. The columns of
+# `imap.M` give the step between neighboring output voxels, in input voxels. The index map contains
+# the two geometries and the transform, so a resampler never handles spaces or directions.
+#
+# For a GPU, the loop becomes a KernelAbstractions kernel on `KernelAbstractions.get_backend(out)`.
+# The map is `isbits`, so it is passed as a kernel argument (see [`TomoImages.IndexMap`](@ref)). Its
+# element type is that of the data, at least `Float32`. The kernel in `src/resampling/kernels.jl` is
+# a model.

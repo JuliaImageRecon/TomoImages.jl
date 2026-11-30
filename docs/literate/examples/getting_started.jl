@@ -9,10 +9,10 @@ nothing #hide
 
 # ## A grid
 #
-# A [`GridGeometry`](@ref) places voxels (in 2D: pixels) in a space. This one has 64 × 48 pixels of
-# 0.5 mm; lengths are plain numbers in one unit, here millimeters. The origin is the center of the
-# first pixel, chosen so that the grid is centered at `(0, 0)`. Without `space=`, the grid lies in
-# [`DefaultSpace`](@ref), for work in a single coordinate system:
+# A [`GridGeometry`](@ref) places voxels (in 2D: pixels) in a space. A *space* is the coordinate
+# system the positions are given in. This grid has 64 × 48 pixels of 0.5 mm; lengths are plain
+# numbers, here millimeters. The origin is the center of the first pixel, chosen so that the grid
+# is centered at `(0, 0)`. Without `space=`, the grid lies in [`DefaultSpace`](@ref):
 
 g = GridGeometry((64, 48); spacing=(0.5, 0.5), origin=(-15.75, -11.75))
 
@@ -47,14 +47,14 @@ img = phantom(g, objects);
 
 keys(TomoImages.dims(img))
 
-# Selections keep the geometry: every selected pixel keeps its position. The right half of the
-# image, every second pixel along `x2`; its spacing grows with the step:
+# Selections keep the geometry: every selected pixel keeps its position. Here we select the right
+# half, with every second pixel along `x2`. The spacing along `x2` doubles:
 
 part = img[33:64, 1:2:48];
 index_to_world(geometry(part), (1, 1)) == index_to_world(g, (33, 1)), spacing(geometry(part))
 
-# The same by name gives the same geometry as indexing the grid, and broadcasting keeps the geometry
-# too:
+# Selecting by name gives the same geometry as indexing the grid. Broadcasting keeps the geometry
+# unchanged:
 
 geometry(img[x1=33:64]) == right_half, geometry(2 .* img .+ 1) === g
 
@@ -69,22 +69,24 @@ D = [c -s; s c]
 h = GridGeometry((60, 60); spacing=(0.4, 0.4), origin=-D * (0.4 .* [59, 59] ./ 2), direction=D)
 rotated = resample(img, h; fillvalue=NaN);
 
-# [`resample`](@ref) gives every pixel of the new grid the value of the image at its position, here
-# with multilinear interpolation. The corners of the rotated grid lie outside the image; they get
-# the `fillvalue`, here `NaN`, which the figure leaves blank. Left, the image (gray scale from 0 to
-# 1.5) and the outline of the rotated grid, both in the coordinates of the space; middle, the
-# resampled image in the same coordinates; right, the same resampled image as an array (index 1 to
-# the right, index 2 up), which shows the content rotated clockwise by 30 degrees:
+# [`resample`](@ref) gives each pixel of the new grid the value of the image at its position. Here it
+# uses multilinear interpolation. The corners of the rotated grid lie outside the image and get the
+# `fillvalue`, `NaN`. The figure leaves them blank. All three panels use a gray scale from 0 to 1.
+#
+# * Left: the image and the outline of the rotated grid, in the coordinates of the space.
+# * Middle: the resampled image in the same coordinates.
+# * Right: the resampled array, index 1 to the right and index 2 up. Here the content appears
+#   rotated clockwise by 30 degrees.
 
 fig = Figure(size=(1050, 380)) #hide
 lim = ((-17, 17), (-17, 17)) #hide
 ax = world_axis(fig, (1, 1); title="image and target grid", limits=lim) #hide
-world_image!(ax, img; colorrange=(0, 1.5)) #hide
+world_image!(ax, img; colorrange=(0, 1)) #hide
 outline!(ax, h; color=:darkorange, linewidth=2) #hide
 ax = world_axis(fig, (1, 2); title="resampled, in the space", limits=lim) #hide
-world_image!(ax, rotated; colorrange=(0, 1.5)) #hide
+world_image!(ax, rotated; colorrange=(0, 1)) #hide
 ax = Axis(fig[1, 3]; aspect=DataAspect(), title="resampled, as an array", xlabel="index 1", ylabel="index 2") #hide
-heatmap!(ax, parent(rotated); colormap=:grays, colorrange=(0, 1.5)) #hide
+heatmap!(ax, parent(rotated); colormap=:grays, colorrange=(0, 1)) #hide
 save("getting_started_resample.png", fig) #hide
 nothing #hide
 # ![An image, a rotated grid, and the image resampled onto it](getting_started_resample.png)

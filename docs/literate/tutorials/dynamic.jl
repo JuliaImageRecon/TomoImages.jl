@@ -73,28 +73,30 @@ nothing #hide
 #
 # The vessels are marked on an anatomical image of 0.5 mm pixels, in the same space, as a label map:
 # one integer per pixel, 0 for the background, 1 for vessel A, 2 for vessel B. Each label is drawn
-# 2 mm inside the vessel wall:
+# 2 mm inside the vessel wall. A [`Segmentation`](@ref) gives the labels their names:
 
 fine = GridGeometry((128, 128); spacing=(0.5, 0.5), origin=(-31.5, -31.5))
 drawn = phantom(fine, [circle((-10.0, 0.0), 4.0, 1.0), circle((13.0, 5.0), 3.0, 2.0)])
-labels = TomoImage(UInt8.(parent(drawn)), fine; dims=(x=GridAxis(1), y=GridAxis(2)));
+labels = TomoImage(UInt8.(parent(drawn)), fine; dims=(x=GridAxis(1), y=GridAxis(2)))
+seg = Segmentation(labels, ["vessel A", "vessel B"])
+summary(seg)
 
-# A label map marks several regions at once, and they cannot overlap. A mask holds `true` or `false`
-# per pixel and marks one region. Comparing the label map with a label gives the mask of that
-# region, and broadcasting keeps the geometry:
+# A label map marks several regions at once, and they cannot overlap ([Segments and Layers](@ref)
+# explains how a segmentation stores overlapping ones). A mask holds `true` or `false` per pixel and
+# marks one region. [`segment`](@ref) gives the mask of a segment, on the same grid:
 
-mask_a = labels .== 1
-summary(mask_a), geometry(mask_a) === geometry(labels)
+mask_a = segment(seg, "vessel A")
+summary(mask_a), geometry(mask_a) === geometry(seg)
 
 #-
 
 fig = Figure(size=(820, 380)) #hide
 ax = world_axis(fig, (1, 1); title="label map (0.5 mm)", limits=lim) #hide
-world_image!(ax, labels; colormap=[:black, :steelblue, :darkorange], colorrange=(0, 2)) #hide
+world_image!(ax, seg; colormap=[:black, :steelblue, :darkorange], colorrange=(0, 2)) #hide
 ax = world_axis(fig, (1, 2); title="t = 2.0 s with the outlines of the labels", limits=lim) #hide
 world_image!(ax, late; colormap=:inferno, colorrange=(0, 0.6)) #hide
-mask_outline!(ax, labels .== 1; color=:steelblue, linewidth=2) #hide
-mask_outline!(ax, labels .== 2; color=:darkorange, linewidth=2) #hide
+mask_outline!(ax, segment(seg, "vessel A"); color=:steelblue, linewidth=2) #hide
+mask_outline!(ax, segment(seg, "vessel B"); color=:darkorange, linewidth=2) #hide
 save("dynamic_labels.png", fig) #hide
 nothing #hide
 # ![The label map, and a frame of the dynamic image with the outlines of the labels](dynamic_labels.png)
@@ -102,21 +104,23 @@ nothing #hide
 # The labels and the dynamic image are in the same space but on different grids, so they cannot be
 # combined pixel by pixel:
 
-isapprox(geometry(labels), geometry(dyn))
+isapprox(geometry(seg), geometry(dyn))
 
-# [`resample`](@ref) brings the label map onto the grid of the dynamic image. Labels are integers,
-# so the default resampler is [`NearestResampler`](@ref): every 2 mm pixel takes the label of the
-# fine pixel at its center, and no label is averaged with its neighbors. Masks are `Bool` and are resampled the same
-# way, so resampling the mask or taking the mask of the resampled labels gives the same pixels:
+# [`resample`](@ref) brings the segmentation onto the grid of the dynamic image, with
+# [`NearestResampler`](@ref): every 2 mm pixel takes the label of the fine pixel at its center, no
+# label is averaged with its neighbors, and the segments keep their names. Masks are `Bool` and are
+# resampled the same way, so resampling the mask or taking the mask of the resampled segmentation
+# gives the same pixels:
 
-on_grid = resample(labels, geometry(dyn))
-eltype(on_grid), parent(resample(mask_a, geometry(dyn))) == parent(on_grid .== 1)
+on_grid = resample(seg, geometry(dyn))
+summary(on_grid), parent(resample(mask_a, geometry(dyn))) == parent(segment(on_grid, "vessel A"))
 
 # How the labels overlap the vessels: for each label the fraction of its vessel's pixels it covers,
 # and the number of its pixels outside the vessel:
 
 overlap(mask, vessel) = (covered=count(mask .& vessel) / count(vessel), outside=count(mask .& .!vessel))
-overlap(parent(on_grid) .== 1, parent(vessel_a) .> 0), overlap(parent(on_grid) .== 2, parent(vessel_b) .> 0)
+in_a, in_b = parent(segment(on_grid, "vessel A")), parent(segment(on_grid, "vessel B"))
+overlap(in_a, parent(vessel_a) .> 0), overlap(in_b, parent(vessel_b) .> 0)
 
 # The labels cover the inner part of each vessel and no pixel outside it. In a reconstructed image
 # the pixels at the walls mix vessel and background (the partial volume effect); the labels leave
@@ -127,8 +131,8 @@ overlap(parent(on_grid) .== 1, parent(vessel_a) .> 0), overlap(parent(on_grid) .
 # For every label, the mean of the dynamic image over its pixels, frame by frame:
 
 mean_in(img, mask) = [sum(parent(img[time=k])[mask]) / count(mask) for k in 1:size(img, 3)]
-curve_a = mean_in(dyn, parent(on_grid) .== 1)
-curve_b = mean_in(dyn, parent(on_grid) .== 2);
+curve_a = mean_in(dyn, in_a)
+curve_b = mean_in(dyn, in_b);
 
 # The labels lie inside the vessels, so their pixels hold exactly the simulated concentrations, and
 # the curves reproduce them up to the rounding of the mean:
@@ -148,8 +152,8 @@ fig = Figure(size=(820, 360)) #hide
 ax = world_axis(fig, (1, 1); title=lift(k -> "t = $(round(times[k]; digits=2)) s", k), limits=lim) #hide
 heatmap!(ax, axiscoords(g, 1), axiscoords(g, 2), lift(k -> parent(dyn)[:, :, k], k); colormap=:inferno, #hide
          colorrange=(0, 0.6)) #hide
-mask_outline!(ax, labels .== 1; color=:steelblue, linewidth=2) #hide
-mask_outline!(ax, labels .== 2; color=:darkorange, linewidth=2) #hide
+mask_outline!(ax, segment(seg, "vessel A"); color=:steelblue, linewidth=2) #hide
+mask_outline!(ax, segment(seg, "vessel B"); color=:darkorange, linewidth=2) #hide
 ax2 = Axis(fig[1, 2]; xlabel="time (s)", ylabel="mean concentration") #hide
 lines!(ax2, seconds, curve_a; color=:steelblue, label="vessel A") #hide
 lines!(ax2, seconds, curve_b; color=:darkorange, label="vessel B") #hide

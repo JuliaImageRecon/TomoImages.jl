@@ -2,8 +2,8 @@
 #
 # A space names the coordinate system of a grid or the ends of a transform. TomoImages defines the
 # patient spaces [`LPS`](@ref) and [`RAS`](@ref) and a [`DefaultSpace`](@ref); a scanner, a
-# session or an atlas gets its own space in the package that knows it. This guide defines spaces,
-# gives them names, and adds the transforms that are known from acquisition metadata.
+# session or an atlas gets its own space in the package that knows it. This guide defines spaces and
+# the transforms between them that are known from acquisition metadata.
 # [Grids, Spaces and Transforms](@ref) explains what spaces are for.
 
 using TomoImages
@@ -44,8 +44,8 @@ TomoImages.spacename(Session(2))
 #
 # Some relations between spaces follow from the acquisition, such as the scanner coordinates in the
 # patient space from the position of the bed. A method of [`transform_between`](@ref) with the
-# metadata as third argument makes it available. Its arguments are types of your package, so it
-# extends TomoImages without defining methods for types of other packages:
+# metadata as third argument makes it available. Some of its arguments are types of your package, so
+# the method does not change behavior for types you do not own:
 
 struct BedPosition
   z::Float64       # the table position along the scanner axis, in mm
@@ -59,8 +59,8 @@ TomoImages.transform_between(s::Scanner, p::LPS, bed::BedPosition) =
 
 t = transform_between(Scanner(), LPS(), BedPosition(120.0))
 
-# [`transform_geometry`](@ref) writes the grid in the patient space; its voxels stay where they are,
-# also the far corner:
+# [`transform_geometry`](@ref) writes the grid in the patient space. The voxels do not move. The check
+# below compares the far corner of the grid:
 
 h = transform_geometry(g, t)
 space(h), index_to_world(h, (64, 64, 32)) ≈ t(index_to_world(g, (64, 64, 32)))
