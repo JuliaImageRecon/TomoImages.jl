@@ -12,7 +12,7 @@ using TomoImages, ImagePhantoms, ImageSegmentation
 # The integers become a [`TomoImage`](@ref) on the grid of the segmented image. A vector of names
 # gives segment `k` the name `names[k]`:
 
-g = GridGeometry((48, 48); spacing=(1.0, 1.0), origin=(-23.5, -23.5))
+g = GridGeometry((48, 48); spacing=(1.0, 1.0), center=(0, 0))
 classes = phantom(g, [circle((-10.0, 0.0), 8.0, 1.0), circle((10.0, 0.0), 8.0, 2.0)])  # stands for a network output
 labels = TomoImage(UInt8.(parent(classes)), g)
 seg = Segmentation(labels, ["kidney left", "kidney right"])
@@ -41,12 +41,12 @@ segments(seg)
 # without its layers, and a mask image must lie on its grid. A mask from another grid is resampled
 # first:
 
-fine = GridGeometry((96, 96); spacing=(0.5, 0.5), origin=(-23.75, -23.75))
+fine = GridGeometry((96, 96); spacing=(0.5, 0.5), center=(0, 0))
 drawn = phantom(fine, [circle((-12.0, -12.0), 3.0, 1.0)]) .> 0.5       # drawn on a finer image
 seg = addsegment(seg, resample(drawn, g); name="marker")
 segments(seg)[end]
 
-# The marker touches the edge of the vessel, so it goes into layer 2, next to the hotspot.
+# The marker overlaps the edge of the vessel, so it goes into layer 2, next to the hotspot.
 
 # ## From ImageSegmentation.jl
 #

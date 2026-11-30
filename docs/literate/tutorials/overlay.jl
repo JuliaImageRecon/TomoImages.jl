@@ -1,114 +1,111 @@
 # # Overlay Images from Two Modalities
 #
-# A CT image shows the anatomy, an MPI image the distribution of a tracer. Each scanner reconstructs
-# in its own coordinates, so the two images cannot be overlaid pixel by pixel, even when their
-# grids look alike. This tutorial gives each image its space, relates the spaces by a transform and
-# resamples the MPI image onto the CT grid. The example is 2D; the same calls work in 3D.
-# [Grids, Spaces and Transforms](@ref) explains spaces and transforms, [Define a Space](@ref) how
-# packages define them.
+# The anatomical image of the mouse shows its organs; the tracer image shows where a tracer is. Each
+# scanner reconstructs in its own coordinates, so the same coordinates in both images are different
+# places in the mouse. The grids also differ: voxels of 0.5 × 0.5 × 1 mm against voxels of 2 mm.
+# This tutorial gives each image its space, relates the spaces by a transform and resamples the
+# tracer image onto the anatomical grid. [Explore a Tomographic Image](@ref) introduces the
+# anatomical image. [Grids, Spaces and Transforms](@ref) explains spaces and transforms, and [Define
+# a Space](@ref) how packages define them.
 
-using TomoImages, CairoMakie, ImagePhantoms
+using TomoImages, CairoMakie
 include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
+include(joinpath(pkgdir(TomoImages), "docs", "utils", "mouse.jl")) #hide
 nothing #hide
 
 # ## Two spaces
 #
-# Each scanner gets a space: a type, so that images and transforms carry it and functions can check
-# it.
-
-struct CTScanner <: AbstractSpace end
-struct MPIScanner <: AbstractSpace end
-
-# ## The CT image
+# The anatomical image lies in the patient space [`LPS`](@ref). The tracer scanner gets a space of
+# its own. A space is a type: images and transforms carry it, and functions check it. A package that
+# reads the tracer data defines it. Here the simulation in `docs/utils/mouse.jl` defines it as:
 #
-# 96 × 96 pixels of 0.5 mm in the CT scanner's coordinates. The anatomy, from objects of
-# ImagePhantoms.jl, whose values add up where they overlap: a body (attenuation 0.25) with two bones
-# (0.75 more, so 1.0 in total).
-
-ct_grid = GridGeometry((96, 96); spacing=(0.5, 0.5), origin=(-23.75, -23.75), space=CTScanner())
-anatomy = [ellipse((0.0, 0.0), (20.0, 14.0), 0.0, 0.25), circle((-8.0, 2.0), 3.0, 0.75),
-           circle((9.0, -1.0), 2.5, 0.75)]
-ct = phantom(ct_grid, anatomy);
-
-# ## The MPI image
+# ```julia
+# struct TracerScanner <: AbstractSpace end
+# ```
 #
-# 20 × 20 pixels of 2 mm in the MPI scanner's coordinates. In the MPI scanner the patient lies
-# shifted and rotated by 15 degrees. A registration computes this relation; here it is given as a
-# transform `t`. It maps positions in the CT scanner (the fixed image, whose grid is the output) to
-# positions in the MPI scanner (the moving image, which is resampled), the direction resampling
-# needs:
+# In the tracer scanner the mouse lies rotated by 10 degrees about `z` and shifted by `(2, -1.5, 1)`
+# mm. A registration finds this relation. Here it is given as the transform `t`, which maps a
+# position in the tracer scanner to the same place in LPS:
 
-c, s = cos(deg2rad(15)), sin(deg2rad(15))
-t = AffineTransform([c -s; s c], [4.0, -3.0]; source=CTScanner(), target=MPIScanner());
+t = mouse_transform()
+source(t), target(t)
 
-# The tracer sits next to the left bone, at `p` in CT coordinates. The MPI image sees it at `t(p)`
-# in its own coordinates, near the center of its field of view, blurred to a Gaussian with a
-# standard deviation of 3 mm:
+# ## The images
+#
+# The anatomical image has voxels of 0.5 × 0.5 × 1 mm in LPS. The tracer image has voxels of 2 mm in
+# the tracer scanner and 40 frames, images 0.1 s apart. The frame at 1.1 s shows the tracer in the
+# kidneys and the liver. The simulation blurs the organs with a Gaussian of 1.2 mm standard
+# deviation, like the limited resolution of a tracer scanner, so they have soft edges:
 
-p = [-3.0, 4.0]
-t(p)
+anat = mouse_anatomy()
+tracer = mouse_tracer()
+frame = selectvalue(tracer; time=1.1)
+summary(anat), summary(frame)
 
-#-
+# The figure shows each image in its own coordinates. The anatomical slice lies near `z = 4` mm in
+# LPS. The tracer slice is the one nearest to the same place, `z = 3` mm in the tracer scanner,
+# which is `z = 4` mm in LPS. The gray scale shows the anatomy from 0 to 1, the colors the tracer
+# from 0 to 0.7. Both images show two kidneys, but rotated and shifted against each other:
 
-mpi_grid = GridGeometry((20, 20); spacing=(2.0, 2.0), origin=(-19.0, -19.0), space=MPIScanner())
-tracer(x, y) = exp(-sum(abs2, [x, y] - t(p)) / (2 * 3.0^2))
-mpi = TomoImage([tracer(index_to_world(mpi_grid, (i, j))...) for i in 1:20, j in 1:20], mpi_grid;
-                dims=(x=GridAxis(1), y=GridAxis(2)));
-
-# Taking the numbers of the MPI grid as CT coordinates, that is, overlaying the arrays as they are,
-# places the tracer at `t(p)` in the CT image, about 5 mm from `p`, where it really is:
-
-naive = TomoImage(parent(mpi), GridGeometry((20, 20); spacing=(2.0, 2.0), origin=(-19.0, -19.0), space=CTScanner()));
-
-#-
-
-fig = Figure(size=(1200, 380)) #hide
-lim = ((-25, 25), (-25, 25)) #hide
-ax = world_axis(fig, (1, 1); title="CT, in CT scanner coordinates", limits=lim) #hide
-world_image!(ax, ct; colorrange=(0, 1)) #hide
-ax = world_axis(fig, (1, 2); title="MPI, in MPI scanner coordinates", limits=lim) #hide
-world_image!(ax, mpi; colormap=:inferno, colorrange=(0, 1)) #hide
-ax = world_axis(fig, (1, 3); title="MPI numbers taken as CT coordinates", limits=lim) #hide
-world_image!(ax, ct; colorrange=(0, 1)) #hide
-world_image!(ax, naive; colormap=(:inferno, 0.7), colorrange=(0.1, 1), lowclip=:transparent) #hide
-scatter!(ax, [Point2f(p)]; marker=:xcross, color=:cyan, markersize=12) #hide
-save("overlay_scanners.png", fig) #hide
+g = geometry(anat)
+kz = round(Int, world_to_index(g, (0.0, 0.0, 4.0))[3])
+kt = round(Int, world_to_index(geometry(frame), inv(t)([0.0, 0.0, 4.0]))[3])
+fig = Figure(size=(820, 380)) #hide
+lim = ((-20, 20), (-16, 16)) #hide
+ax = world_axis(fig, (1, 1); title="anatomy, z = $(index_to_world(g, (1, 1, kz))[3]) mm in LPS", limits=lim) #hide
+world_image!(ax, anat[z=kz]; colorrange=(0, 1)) #hide
+ax = world_axis(fig, (1, 2); title="tracer, z = $(index_to_world(geometry(frame), (1, 1, kt))[3]) mm in the tracer scanner", limits=lim) #hide
+world_image!(ax, frame[z=kt]; colormap=:inferno, colorrange=(0, 0.7)) #hide
+save("overlay_images.png", fig) #hide
 nothing #hide
-# ![The CT and the MPI image, each in its own coordinates, and the MPI image wrongly overlaid by its numbers](overlay_scanners.png)
+# ![The anatomical and the tracer image, each in its own coordinates](overlay_images.png)
 
-# The gray scale shows the attenuation from 0 to 1, the colors the tracer from 0.1 to 1; values
-# below 0.1 are not drawn. The cross marks `p`, where the tracer is.
+# ## Reading the tracer coordinates as LPS
 #
+# Overlaying the images by their coordinates alone puts the tracer in the wrong places. The tracer
+# grid with its space set to LPS shows this:
+
+gt = geometry(frame)
+naive = TomoImage(parent(frame), GridGeometry(size(gt); spacing=Tuple(spacing(gt)), center=Tuple(fov_center(gt)),
+                                                space=LPS());
+                  dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
+nothing #hide
+
 # ## Resampling through the transform
 #
 # Without a transform, [`resample`](@ref) refuses, because the two grids are in different spaces:
 
 try #hide
-resample(mpi, ct_grid)
+resample(frame, g)
 catch e #hide
   print(sprint(showerror, e)) #hide
 end #hide
 
-# With the transform, every CT pixel takes the MPI value at its position:
+# `resample` computes every voxel of the output grid from the input image at the same place. So it
+# needs the transform from the space of the output grid (LPS) to the space of the image (the tracer
+# scanner): the inverse of `t`. The result lies in LPS, on the anatomical grid:
 
-overlay = resample(mpi, ct_grid, t);
+overlay = resample(frame, g, inv(t))
+space(overlay), isapprox(geometry(overlay), g)
 
-# The overlay is on the CT grid, in the CT scanner's space, and its maximum lies at the tracer
-# position `p`, up to the 2 mm pixels of the MPI image:
+# The figure shows the tracer over the anatomical slice through the kidneys. The colors show the
+# tracer from 0.05 to 0.7; values below 0.05 are not drawn, and the colors are partly transparent,
+# so the anatomy shows through. Left: the tracer coordinates read as LPS, shifted and rotated
+# against the anatomy. Right: the tracer image resampled through the transform:
 
-space(overlay), isapprox(geometry(overlay), ct_grid), index_to_world(ct_grid, Tuple(argmax(parent(overlay))))
-
-#-
-
-fig = Figure(size=(440, 400)) #hide
-ax = world_axis(fig, (1, 1); title="MPI on the CT grid", limits=lim) #hide
-world_image!(ax, ct; colorrange=(0, 1)) #hide
-world_image!(ax, overlay; colormap=(:inferno, 0.7), colorrange=(0.1, 1), lowclip=:transparent) #hide
-scatter!(ax, [Point2f(p)]; marker=:xcross, color=:cyan, markersize=12) #hide
+kn = round(Int, world_to_index(geometry(naive), (0.0, 0.0, 4.0))[3])
+fig = Figure(size=(820, 380)) #hide
+lim = ((-16, 16), (-12, 12)) #hide
+ax = world_axis(fig, (1, 1); title="tracer coordinates read as LPS", limits=lim) #hide
+world_image!(ax, anat[z=kz]; colorrange=(0, 1)) #hide
+world_image!(ax, naive[z=kn]; colormap=(:inferno, 0.7), colorrange=(0.05, 0.7), lowclip=:transparent) #hide
+ax = world_axis(fig, (1, 2); title="tracer resampled through the transform", limits=lim) #hide
+world_image!(ax, anat[z=kz]; colorrange=(0, 1)) #hide
+world_image!(ax, overlay[z=kz]; colormap=(:inferno, 0.7), colorrange=(0.05, 0.7), lowclip=:transparent) #hide
 save("overlay_result.png", fig) #hide
 nothing #hide
-# ![The MPI image resampled onto the CT grid, over the CT image](overlay_result.png)
+# ![The tracer image overlaid on the anatomy by its coordinates, and resampled through the transform](overlay_result.png)
 
-# The cross marks `p`; the tracer is now next to the left bone. A pixel of the MPI image covers
-# 4 × 4 CT pixels. Linear interpolation makes the overlay smooth, but it cannot add detail finer than
-# the 2 mm MPI pixels.
+# The resampled tracer lies on the kidneys. It reaches about 2 mm beyond them, because the tracer
+# image is blurred and has voxels of 2 mm. Resampling moves the values to the right place; it adds
+# no detail finer than the tracer voxels.

@@ -1,156 +1,143 @@
 # # Measure a Tracer in Segmented Organs
 #
-# An MRI image shows the anatomy of a mouse; a dynamic MPI image, acquired in another scanner, shows
-# a tracer passing through its organs. The MPI image alone cannot tell which voxels belong to which
-# organ. This tutorial segments the organs on the MRI image, brings the segmentation into the MPI
+# The anatomical image of the mouse shows its organs; the dynamic tracer image shows a tracer
+# passing through them. The tracer image alone cannot tell which voxels belong to which organ. This
+# tutorial segments the organs on the anatomical image, brings the segmentation into the tracer
 # scanner and computes the mean concentration in every organ over time.
 #
-# See also [Segments and Layers](@ref) for how segmentations are stored, [Produce a
-# Segmentation](@ref) for other ways to create them, and [Overlay Images from Two Modalities](@ref)
-# for transforms between scanners.
+# See also [Overlay Images from Two Modalities](@ref) for the two images and the transform between
+# them, [Segments and Layers](@ref) for how segmentations are stored, and [Produce a
+# Segmentation](@ref) for other ways to create them.
 
-using TomoImages, CairoMakie, ImageSegmentation, LinearAlgebra
+using TomoImages, CairoMakie, ImageSegmentation
 include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
+include(joinpath(pkgdir(TomoImages), "docs", "utils", "mouse.jl")) #hide
 nothing #hide
 
-# ## Two scanners
+# ## The images
 #
-# Each scanner reconstructs in its own coordinates, so each gets a space. In the MPI scanner the
-# mouse lies rotated by 10 degrees about `z` and shifted; a registration computed this relation as a
-# transform from positions in the MPI scanner to positions in the MRI scanner:
+# Both images are simulated (`docs/utils/mouse.jl`). The anatomical image lies in the patient space
+# [`LPS`](@ref), the tracer image in the space of the tracer scanner, and `t` maps positions in the
+# tracer scanner to LPS:
 
-struct MRIScanner <: AbstractSpace end
-struct MPIScanner <: AbstractSpace end
-c, s = cosd(10), sind(10)
-t = AffineTransform([c -s 0; s c 0; 0 0 1], [2.0, -1.5, 1.0]; source=MPIScanner(), target=MRIScanner());
-
-# ## The MRI image
-#
-# 64 × 64 × 16 voxels of 0.5 × 0.5 × 1 mm. The anatomy is a function of the position in millimeters
-# in the MRI scanner: a body with two kidneys and the liver, each brighter than the body. A weak
-# periodic pattern (amplitude 0.03) stands in for noise.
-
-inside(p, center, radii) = sum(abs2, (p .- center) ./ radii) <= 1
-organs = (("kidney left", (-7.0, -3.0, 0.0), (3.5, 5.5, 3.5)),
-          ("kidney right", (7.0, -3.0, 0.0), (3.5, 5.5, 3.5)),
-          ("liver", (0.0, 8.0, 0.0), (9.0, 4.0, 4.0)))
-organ_at(p) = findfirst(o -> inside(p, o[2], o[3]), organs)        # an index into organs, or nothing
-function mri_value(p)
-  inside(p, (0.0, 0.0, 0.0), (14.0, 14.0, 7.5)) || return 0.0
-  k = organ_at(p)
-  (k === nothing ? 0.3 : (0.8, 0.8, 0.6)[k]) + 0.03 * sin(5p[1] + 3p[2] + 2p[3])
-end
-mri_grid = GridGeometry((64, 64, 16); spacing=(0.5, 0.5, 1.0), center=(0.0, 0.0, 0.0), space=MRIScanner())
-xyz = (x=GridAxis(1), y=GridAxis(2), z=GridAxis(3))
-mri = TomoImage([mri_value(index_to_world(mri_grid, Tuple(i))) for i in CartesianIndices(size(mri_grid))],
-                mri_grid; dims=xyz)
-summary(mri)
+anat = mouse_anatomy()
+tracer = mouse_tracer()
+t = mouse_transform()
+summary(anat), summary(tracer)
 
 # ## Segmenting the organs
 #
 # Seeded region growing of ImageSegmentation.jl grows a region from every seed into the voxels of
 # similar value. It works on the array, so the seeds are voxel indices; [`world_to_index`](@ref)
-# finds the voxel at the center of every organ. Two more seeds mark the rest of the body and the
-# space around it:
+# finds the voxel at a position. The seeds at the organ centers get the labels 1 to 5. A seed in the
+# rest of the body gets the label 6, a seed outside the body the label 7:
 
-seed(p, label) = (CartesianIndex(Tuple(round.(Int, world_to_index(mri_grid, p)))), label)
-seeds = [[seed(o[2], k) for (k, o) in enumerate(organs)];
-         seed((0.0, -10.0, 0.0), 4); seed((-15.0, -15.0, -7.0), 5)]
-regions = labels_map(seeded_region_growing(parent(mri), seeds))
+g = geometry(anat)
+seed(p, label) = (CartesianIndex(Tuple(round.(Int, world_to_index(g, p)))), label)
+centers = ("aorta" => (0.25, 4.0, 0.0), "kidney left" => (5.5, 4.0, 4.0), "kidney right" => (-5.5, 4.0, 6.0),
+           "liver" => (-1.5, -3.0, 16.0), "bladder" => (0.0, -2.0, -22.0))
+organ_seeds = [seed(p, k) for (k, (_, p)) in enumerate(centers)]
+seeds = [organ_seeds; seed((8.0, -5.0, -5.0), 6); seed((-15.0, -11.0, -30.0), 7)]
+regions = labels_map(seeded_region_growing(parent(anat), seeds))
 nothing #hide
 
-# The labels 1 to 3 are the organs. The body and the space around it are not segments, so their
-# labels become 0. The labels on the MRI grid with names make the segmentation:
+# The labels 1 to 5 are the organs. The body and the space around it are not segments, so their
+# labels become 0. The labels on the anatomical grid, with names, make the segmentation:
 
-labels = TomoImage(UInt8.(ifelse.(regions .> 3, 0, regions)), mri_grid; dims=xyz)
-seg = Segmentation(labels, [o[1] for o in organs])
+labels = TomoImage(UInt8.(ifelse.(regions .> 5, 0, regions)), g; dims=TomoImages.dims(anat))
+seg = Segmentation(labels, [first(c) for c in centers])
 segments(seg)
 
-# The volume of every organ is its number of voxels times the volume of a voxel. The organs are
-# ellipsoids of 4/3 π · 3.5 · 5.5 · 3.5 ≈ 282 mm³ (kidneys) and 4/3 π · 9 · 4 · 4 ≈ 603 mm³ (liver).
-# The voxel counts come close:
+# The volume of an organ is its number of voxels times the volume of a voxel. The kidneys are
+# ellipsoids of 4/3 π · 2.5 · 2.5 · 4.5 ≈ 118 mm³. The bladder is a ball of 4/3 π · 3.5³ ≈ 180 mm³:
 
 volume(s, name) = count(parent(segment(s, name))) * prod(spacing(geometry(s)))
-[o[1] => volume(seg, o[1]) for o in organs]
+[name => volume(seg, name) for (name, _) in centers]
 
-# A slice keeps the segments; here the MRI slice through the kidneys with the outlines of the
-# segments:
+# Counting voxels gives 116 mm³ for each kidney and 172 mm³ for the bladder. The voxels only
+# approximate the curved surfaces.
 
-k = 9 #hide
-fig = Figure(size=(420, 380)) #hide
-lim = ((-16, 16), (-16, 16)) #hide
-ax = world_axis(fig, (1, 1); title="MRI, z = $(index_to_world(mri_grid, (1, 1, k))[3]) mm", limits=lim) #hide
-world_image!(ax, mri[z=k]; colorrange=(0, 1)) #hide
-for (o, color) in zip(organs, (:deepskyblue, :limegreen, :magenta)) #hide
-  mask_outline!(ax, segment(seg[z=k], o[1]); color, linewidth=2) #hide
+# A slice keeps the segments. The axial anatomical slice through the kidneys, with the outlines of
+# the segments:
+
+kz = round(Int, world_to_index(g, (0.0, 0.0, 4.0))[3])
+colors = (:red, :deepskyblue, :limegreen, :magenta, :darkorange) #hide
+fig = Figure(size=(440, 380)) #hide
+ax = world_axis(fig, (1, 1); title="anatomy, z = 4 mm", limits=((-16, 16), (-12, 12))) #hide
+world_image!(ax, anat[z=kz]; colorrange=(0, 1)) #hide
+for ((name, _), color) in zip(centers, colors) #hide
+  m = segment(seg[z=kz], name) #hide
+  any(parent(m)) && mask_outline!(ax, m; color, linewidth=2) #hide
 end #hide
-save("segmentations_mri.png", fig) #hide
+save("segmentations_anatomy.png", fig) #hide
 nothing #hide
-# ![A slice of the MRI image with the outlines of the segmented organs](segmentations_mri.png)
+# ![The axial anatomical slice through the kidneys with the outlines of the segmented organs](segmentations_anatomy.png)
 
-# ## The MPI image
+# The gray scale shows the anatomy from 0 to 1. The outlines show the aorta (red), the left kidney
+# at `+x` (blue) and the right kidney (green). The liver and the bladder do not reach this slice.
+# The faint checkerboard is the weak pattern the simulation adds in place of noise.
 #
-# 16 × 16 × 4 voxels of 2 × 2 × 4 mm in the MPI scanner, and 30 frames, 0.1 s apart. The tracer
-# reaches the liver first and the kidneys later. The concentration at a position in the MPI scanner
-# is that of the organ at the same place in the MRI scanner, `t(p)`:
-
-mpi_grid = GridGeometry((16, 16, 4); spacing=(2.0, 2.0, 4.0), center=(0.0, 0.0, 0.0), space=MPIScanner())
-times = NumericAxis(0.1 .* (0:29); unit="s")
-uptake(time, t0, a) = time > t0 ? a * (time - t0) * exp(-(time - t0) / 0.6) : 0.0
-function concentration(p, time)
-  k = organ_at(t(p))
-  k === nothing ? 0.0 : uptake(time, (0.8, 0.8, 0.3)[k], (1.0, 1.0, 0.6)[k])
-end
-data = [concentration(index_to_world(mpi_grid, (i, j, l)), time) for i in 1:16, j in 1:16, l in 1:4, time in times]
-mpi = TomoImage(data, mpi_grid; dims=(xyz..., time=times))
-summary(mpi)
-
-# ## The segmentation in the MPI scanner
+# ## The segmentation in the tracer scanner
 #
-# The segmentation lies in the MRI scanner, the MPI image in the MPI scanner. [`resample`](@ref)
-# brings the segmentation onto the MPI grid through the transform: every MPI voxel takes the label
-# at its center, and the organs keep their names.
+# The segmentation lies in LPS, the tracer image in the tracer scanner. [`resample`](@ref) brings
+# the segmentation onto the tracer grid. For each tracer voxel it needs the matching position in the
+# segmentation, so the transform goes from the tracer scanner to LPS. That is `t` itself, not its
+# inverse. Every tracer voxel takes the label at its center, and the organs keep their names:
 
-on_mpi = resample(seg, mpi_grid, t)
-summary(on_mpi)
+on_tracer = resample(seg, geometry(tracer), t)
+summary(on_tracer)
 
-# An MPI voxel holds 64 MRI voxels, so the organs are coarse there and their volumes change:
+# A tracer voxel of 2 mm holds 32 anatomical voxels of 0.5 × 0.5 × 1 mm. On the tracer grid the
+# organs are coarser, and their volumes change:
 
-[o[1] => volume(on_mpi, o[1]) for o in organs]
+[name => volume(on_tracer, name) for (name, _) in centers]
+
+# The kidneys lose 4 mm³ each and the bladder gains 12 mm³. The thin aorta loses most, a sixth of
+# its volume.
 
 # ## Tracer in the organs over time
 #
-# The masks of the organs select voxels of every MPI frame, since they lie on the same grid. The
+# The masks of the organs select voxels of every tracer frame, since they lie on the same grid. The
 # mean concentration in an organ, frame by frame:
 
+times = TomoImages.dims(tracer).time
 mean_over(img, mask) = [sum(parent(img[time=k])[mask]) / count(mask) for k in 1:length(times)]
-curves = [o[1] => mean_over(mpi, parent(segment(on_mpi, o[1]))) for o in organs]
+curves = [name => mean_over(tracer, parent(segment(on_tracer, name))) for (name, _) in centers]
 [name => round(maximum(c); digits=3) for (name, c) in curves]
 
-# The simulated peaks are 0.22 for the kidneys and 0.13 for the liver; the means stay slightly below.
-# The figure shows why: some MPI voxels inside the outlines hold no tracer. Each MPI voxel takes the
-# label of the MRI voxel nearest to its center. At the edge of an organ, that MRI voxel can lie
-# inside the organ while the MPI voxel center lies outside. There the simulation puts no tracer.
+# In the simulation the concentration peaks at 1.0 in the aorta, 0.9 in the kidneys and 0.5 in the
+# liver. In the bladder it rises toward 0.6. The means peak at 0.28, 0.43, 0.36 and 0.31. The tracer
+# image is blurred, so a voxel at the edge of an organ holds only part of the organ's tracer, and
+# the segments include these edge voxels. The aorta is 2.4 mm across, so most of its voxels are edge
+# voxels. Resampling also plays a part: each tracer voxel takes the label at its center, even when
+# most of the voxel lies outside the organ.
 #
-# In measured data the edges add a second error. The tracer is blurred over neighboring voxels, so a
-# voxel at the edge of an organ also holds tracer from outside it.
-#
-# Left: the frame at 1.1 s, colors from 0 to 0.25, with the outlines of the segments in the colors
-# of the curves. Right: the mean concentration per organ; the gray line marks 1.1 s.
+# The single voxel at the center of the left kidney in [Analyze a Dynamic Image](@ref) reaches 0.69;
+# the mean over the whole kidney reaches 0.43.
 
-fig = Figure(size=(860, 360)) #hide
 f = 12 #hide
-ax = world_axis(fig, (1, 1); title="MPI, z = -2 mm, t = $(times[f]) s", limits=((-17, 17), (-17, 17))) #hide
-world_image!(ax, mpi[z=2, time=f]; colormap=:inferno, colorrange=(0, 0.25)) #hide
-for (o, color) in zip(organs, (:deepskyblue, :limegreen, :magenta)) #hide
-  mask_edges!(ax, segment(on_mpi[z=2], o[1]); color, linewidth=2) #hide
+kzm = round(Int, world_to_index(geometry(tracer), inv(t)([5.5, 4.0, 4.0]))[3]) #hide
+fig = Figure(size=(1050, 380)) #hide
+ax = world_axis(fig, (1, 1); title="tracer, z = $(index_to_world(geometry(tracer), (1, 1, kzm))[3]) mm, t = $(times[f]) s", #hide
+                limits=((-20, 20), (-16, 16))) #hide
+world_image!(ax, tracer[z=kzm, time=f]; colormap=:inferno, colorrange=(0, 0.7)) #hide
+for ((name, _), color) in zip(centers, colors) #hide
+  m = segment(on_tracer[z=kzm], name) #hide
+  any(parent(m)) && mask_edges!(ax, m; color, linewidth=2) #hide
 end #hide
-ax2 = Axis(fig[1, 2]; xlabel="time (s)", ylabel="mean concentration") #hide
-for ((name, c), color) in zip(curves, (:deepskyblue, :limegreen, :magenta)) #hide
+ax2 = Axis(fig[1, 2]; xlabel="time (s)", ylabel="mean concentration (a.u.)") #hide
+for ((name, c), color) in zip(curves, colors) #hide
   lines!(ax2, collect(times), c; color, label=name) #hide
 end #hide
-vlines!(ax2, [times[f]]; color=:gray50) #hide
-axislegend(ax2; position=:rt) #hide
+vlines!(ax2, [times[f]]; color=:gray50, linestyle=:dash) #hide
+Legend(fig[1, 3], ax2) #hide
 save("segmentations_curves.png", fig) #hide
 nothing #hide
-# ![A frame of the MPI image with the outlines of the organs, and the mean concentration in every organ over time](segmentations_curves.png)
+# ![A tracer frame with the outlines of the organs, and the mean concentration in every organ over time](segmentations_curves.png)
+
+# Left: the tracer frame at 1.1 s in the slice through the left kidney, colors from 0 to 0.7. The
+# outlines of the segments follow the 2 mm voxels of the tracer grid, in the colors of the curves.
+# Right: the mean concentration per organ; the dashed line marks 1.1 s. At 1.1 s the aorta is nearly
+# empty and the kidneys are at their maximum. The small bump of the bladder curve before 0.5 s and
+# the slow tail of the aorta curve are tracer from neighboring organs that the blur spreads into
+# these segments.

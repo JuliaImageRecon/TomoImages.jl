@@ -11,14 +11,15 @@ using TomoImages
 #
 # Scanner metadata usually describes the reconstructed volume by its field of view, its matrix
 # size, the position of its center and the directions of its axes. A [`GridGeometry`](@ref) needs
-# the spacing, the center of the *first* voxel and the directions:
+# the spacing, the directions, and either the center of the grid (`center`) or the center of the
+# first voxel (`origin`):
 #
 # * spacing = field of view ./ matrix size, when the voxels touch. The field of view spans from the
 #   outer edge of the first voxel to the outer edge of the last.
 # * Slices with gaps or overlap: the spacing is the distance between slice centers. Pass the slice
 #   thickness as `voxelsize`.
 # * A single slice: set its spacing to the slice thickness, which also gives it that voxel size.
-# * origin = center - direction * (spacing .* (matrix size .- 1) ./ 2).
+# * The center of the volume goes into the keyword `center`.
 #
 # ## MRI: an oblique volume
 #
@@ -32,8 +33,7 @@ center = [10.0, -5.0, 30.0]
 dir_read, dir_phase, dir_slice = [cosd(20), sind(20), 0.0], [-sind(20), cosd(20), 0.0], [0.0, 0.0, 1.0]
 D = hcat(dir_read, dir_phase, dir_slice)
 voxel = extent ./ matrix
-g = GridGeometry(matrix; spacing=voxel, origin=center - D * collect(voxel .* (matrix .- 1) ./ 2),
-                 direction=D, space=LPS())
+g = GridGeometry(matrix; spacing=voxel, center=Tuple(center), direction=D, space=LPS())
 
 # The center of the grid is where the scanner put it:
 
@@ -51,7 +51,7 @@ img = TomoImage(reco, g;
 summary(img)
 
 # A user of the image selects by name or by value. A selection keeps the positions of its voxels:
-# slice 4 has its center 2.5 mm below the volume center, along the slice direction:
+# slice 4 has its center 2.5 mm from the volume center, against the slice direction:
 
 summary(selectvalue(img; echo=10.0, coil=2)), fov_center(geometry(img[slice=4])) ≈ center - 2.5 * dir_slice
 
@@ -68,7 +68,7 @@ struct MPIScanner <: AbstractSpace end
 
 matrix = (20, 20, 10)
 voxel = (40.0, 40.0, 20.0) ./ matrix
-g = GridGeometry(matrix; spacing=voxel, origin=[0.0, 0.0, 5.0] .- voxel .* (matrix .- 1) ./ 2, space=MPIScanner())
+g = GridGeometry(matrix; spacing=voxel, center=(0.0, 0.0, 5.0), space=MPIScanner())
 c = rand(Float32, 2, 20, 20, 10, 50)
 mpi = TomoImage(c, g;
                 dims=(contrast=CategoricalAxis(["tracer A", "tracer B"]),
@@ -84,8 +84,8 @@ summary(selectvalue(mpi; contrast="tracer B", time=0.5)), TomoImages.griddims(mp
 
 # ## Checklist
 #
-# * The origin is the center of the first voxel. Convert from a center of the field of view as
-#   above.
+# * The origin is the center of the first voxel. Where the scanner reports the center of the field
+#   of view, pass it as `center`.
 # * Spacings are positive; a flipped axis is a direction column with the opposite sign.
 # * The columns of the direction are orthonormal. Values read from files in `Float32` are
 #   accepted.
@@ -93,10 +93,10 @@ summary(selectvalue(mpi; contrast="tracer B", time=0.5)), TomoImages.griddims(mp
 # * The element type of the geometry is the floating-point type of spacing, voxel size, origin,
 #   center and direction. Integers do not count. Without floating-point numbers it is `Float64`.
 #   The keyword `eltype` sets it directly. `transform_geometry` keeps the type of the grid.
-# * The space says which coordinate system the positions are in: [`LPS`](@ref) or
-#   [`RAS`](@ref) where the scanner reports patient coordinates; a space defined by the package that
-#   reads the scanner data for scanner coordinates. Where the metadata relates the scanner to the patient, a method of
-#   [`transform_between`](@ref) makes that available.
+# * The space says which coordinate system the positions are in. Use [`LPS`](@ref) or
+#   [`RAS`](@ref) for patient coordinates. For scanner coordinates, use a space defined by the
+#   package that reads the scanner data. Where the metadata relates the scanner to the patient,
+#   a method of [`transform_between`](@ref) makes that available.
 # * Every dimension has a name; non-grid dimensions have coordinates with a unit
 #   ([`NumericAxis`](@ref)) or labels ([`CategoricalAxis`](@ref)).
 # * The data may be any array, also on a GPU: the image wraps it, and `parent(img)` returns it as

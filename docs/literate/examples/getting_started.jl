@@ -11,15 +11,15 @@ nothing #hide
 #
 # A [`GridGeometry`](@ref) places voxels (in 2D: pixels) in a space. A *space* is the coordinate
 # system the positions are given in. This grid has 64 × 48 pixels of 0.5 mm; lengths are plain
-# numbers, here millimeters. The origin is the center of the first pixel, chosen so that the grid
-# is centered at `(0, 0)`. Without `space=`, the grid lies in [`DefaultSpace`](@ref):
+# numbers, here millimeters. The keyword `center` puts the center of the grid at `(0, 0)`. Without
+# `space=`, the grid lies in [`DefaultSpace`](@ref):
 
-g = GridGeometry((64, 48); spacing=(0.5, 0.5), origin=(-15.75, -11.75))
+g = GridGeometry((64, 48); spacing=(0.5, 0.5), center=(0, 0))
 
-# [`index_to_world`](@ref) gives the position of a pixel, [`world_to_index`](@ref) the (fractional)
-# pixel at a position, and [`fov_center`](@ref) the center of the grid. The position `(0, 0)` lies
-# halfway between pixels 32 and 33 along the first axis and between pixels 24 and 25 along the
-# second:
+# The origin of the grid is the center of its first pixel. [`index_to_world`](@ref) gives the
+# position of a pixel, [`world_to_index`](@ref) the (fractional) pixel at a position, and
+# [`fov_center`](@ref) the center of the grid. The position `(0, 0)` lies halfway between pixels 32
+# and 33 along the first axis and between pixels 24 and 25 along the second:
 
 index_to_world(g, (1, 1)), fov_center(g), world_to_index(g, (0.0, 0.0))
 
@@ -33,8 +33,8 @@ index_to_world(right_half, (1, 1)) == index_to_world(g, (33, 1))
 #
 # A [`TomoImage`](@ref) wraps an array with its geometry. Here the array comes from
 # [ImagePhantoms.jl](https://github.com/JuliaImageRecon/ImagePhantoms.jl): `phantom(g, objects)`
-# evaluates its objects at the center of every pixel of `g` and returns the image on `g`. A disk of
-# radius 6 mm (value 1) and a bar of 4 × 18 mm (value 0.5):
+# evaluates its objects at the center of every pixel of `g` and returns the image on `g`. The objects
+# are a disk of radius 6 mm with value 1 and a bar of 4 × 18 mm with value 0.5:
 
 objects = [circle((3.0, 0.0), 6.0, 1.0), rect((-8.0, 0.0), (4.0, 18.0), 0.0, 0.5)]
 img = phantom(g, objects);
@@ -47,7 +47,7 @@ img = phantom(g, objects);
 
 keys(TomoImages.dims(img))
 
-# Selections keep the geometry: every selected pixel keeps its position. Here we select the right
+# Selections keep the geometry: every selected pixel keeps its position. This selects the right
 # half, with every second pixel along `x2`. The spacing along `x2` doubles:
 
 part = img[33:64, 1:2:48];
@@ -62,11 +62,11 @@ geometry(img[x1=33:64]) == right_half, geometry(2 .* img .+ 1) === g
 #
 # A second grid of 60 × 60 pixels of 0.4 mm, rotated by 30 degrees counterclockwise and centered at
 # the same point. The columns of its direction matrix `D` are the unit vectors along its index axes
-# 1 and 2; the origin is the center minus `D * (spacing .* (size .- 1) ./ 2)`:
+# 1 and 2:
 
 c, s = cos(pi / 6), sin(pi / 6)
 D = [c -s; s c]
-h = GridGeometry((60, 60); spacing=(0.4, 0.4), origin=-D * (0.4 .* [59, 59] ./ 2), direction=D)
+h = GridGeometry((60, 60); spacing=(0.4, 0.4), center=(0, 0), direction=D)
 rotated = resample(img, h; fillvalue=NaN);
 
 # [`resample`](@ref) gives each pixel of the new grid the value of the image at its position. Here it

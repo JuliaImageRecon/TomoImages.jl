@@ -1,10 +1,10 @@
 # # Define a Space
 #
 # A space names the coordinate system of a grid or the ends of a transform. TomoImages defines the
-# patient spaces [`LPS`](@ref) and [`RAS`](@ref) and a [`DefaultSpace`](@ref); a scanner, a
-# session or an atlas gets its own space in the package that knows it. This guide defines spaces and
-# the transforms between them that are known from acquisition metadata.
-# [Grids, Spaces and Transforms](@ref) explains what spaces are for.
+# patient spaces [`LPS`](@ref) and [`RAS`](@ref) and a [`DefaultSpace`](@ref); a scanner, a session
+# or an atlas gets its own space in the package that knows it. This guide defines spaces and the
+# transforms between them that are known from acquisition metadata. [Grids, Spaces and
+# Transforms](@ref) explains what spaces are for.
 
 using TomoImages
 
@@ -15,7 +15,7 @@ using TomoImages
 
 struct Scanner <: AbstractSpace end
 
-g = GridGeometry((64, 64, 32); spacing=(0.5, 0.5, 1.0), origin=(-15.75, -15.75, -15.5), space=Scanner())
+g = GridGeometry((64, 64, 32); spacing=(0.5, 0.5, 1.0), center=(0, 0, 0), space=Scanner())
 space(g)
 
 # Keep spaces `isbits` (no strings or arrays in their fields): geometries and transforms then stay
@@ -59,8 +59,8 @@ TomoImages.transform_between(s::Scanner, p::LPS, bed::BedPosition) =
 
 t = transform_between(Scanner(), LPS(), BedPosition(120.0))
 
-# [`transform_geometry`](@ref) writes the grid in the patient space. The voxels do not move. The check
-# below compares the far corner of the grid:
+# [`transform_geometry`](@ref) writes the grid in the patient space. The voxels do not move. The
+# check below compares the far corner of the grid:
 
 h = transform_geometry(g, t)
 space(h), index_to_world(h, (64, 64, 32)) ≈ t(index_to_world(g, (64, 64, 32)))

@@ -22,7 +22,7 @@ nothing #hide
 #
 # An image of 32 × 32 pixels of 1 mm with a vessel and, inside it, a spot of higher concentration:
 
-g = GridGeometry((32, 32); spacing=(1.0, 1.0), origin=(-15.5, -15.5))
+g = GridGeometry((32, 32); spacing=(1.0, 1.0), center=(0, 0))
 img = phantom(g, [circle((0.0, 0.0), 10.0, 1.0), circle((3.0, 2.0), 3.0, 2.0)])
 summary(img)
 
@@ -89,7 +89,7 @@ mean_in("vessel"), mean_in("hotspot")
 # segment's mask (`segment(seg, name)`) with a resampler like the one in [Write a Resampler](@ref),
 # then add it with `addsegment`. Here the hotspot covers 2 pixels of 4 mm on the coarse grid:
 
-coarse = GridGeometry((8, 8); spacing=(4.0, 4.0), origin=(-14.0, -14.0))
+coarse = GridGeometry((8, 8); spacing=(4.0, 4.0), center=(0, 0))
 on_coarse = resample(seg, coarse)
 summary(on_coarse), count(parent(segment(on_coarse, "hotspot")))
 

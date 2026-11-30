@@ -1,166 +1,126 @@
 # # Analyze a Dynamic Image
 #
-# A dynamic image shows a tracer passing through two vessels over time. This tutorial looks at its
-# frames, brings a label map of the vessels
-# from a finer anatomical grid onto the grid of the dynamic image, checks how the labels overlap the
-# vessels and computes the mean concentration in each vessel over time.
-#
-# The image is dynamic in its content: the values change from frame to frame, the grid does not.
-# Every frame lies on the same geometry, as for a scanner that images a resting object.
-# [Explore a Tomographic Image](@ref) introduces the basics; [Grids, Spaces and Transforms](@ref)
-# explains the conventions.
+# The tracer image of the mouse is a time series: 40 frames, images 0.1 s apart, while a tracer
+# passes through the aorta, the liver and the kidneys and collects in the bladder. This tutorial
+# shows the frames and selects them by time. It then reduces the series over time and follows the
+# tracer at the centers of the organs. [Overlay Images from Two Modalities](@ref) introduces the
+# tracer image; [Measure a Tracer in Segmented Organs](@ref) measures it in whole organs.
 
-using TomoImages, CairoMakie, ImagePhantoms
+using TomoImages, CairoMakie
 include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
+include(joinpath(pkgdir(TomoImages), "docs", "utils", "mouse.jl")) #hide
 nothing #hide
 
-# ## The dynamic image
+# ## The time series
 #
-# 32 × 32 pixels of 2 mm and 60 frames, 0.05 s apart (0 to 2.95 s). The tracer passes vessel A (a
-# disk of radius 6 mm) first and vessel B (radius 5 mm) later. The grid has no `space` keyword, so
-# it lies in [`DefaultSpace`](@ref). The time dimension is a [`NumericAxis`](@ref): the time of every
-# frame, with its unit:
+# The image is simulated (`docs/utils/mouse.jl`): 20 × 16 × 34 voxels of 2 mm in the coordinates of
+# the tracer scanner, and a time dimension. The simulation blurs the organs with a Gaussian of 1.2
+# mm standard deviation (a full width at half maximum of 2.8 mm), like the limited resolution of a
+# tracer scanner. The concentration is in arbitrary units (a.u.).
+#
+# The time dimension is a [`NumericAxis`](@ref): the time of every frame, with its unit. The
+# metadata says what the values are:
 
-g = GridGeometry((32, 32); spacing=(2.0, 2.0), origin=(-31.0, -31.0))
-times = NumericAxis(0.05 .* (0:59); unit="s")
-bolus(t, t0) = t > t0 ? ((t - t0) / 0.4)^2 * exp(-(t - t0) / 0.4) : 0.0
-vessel_a = phantom(g, [circle((-10.0, 0.0), 6.0, 1.0)])     # 1 inside the vessel, 0 outside
-vessel_b = phantom(g, [circle((13.0, 5.0), 5.0, 1.0)])
-data = [vessel_a[i, j] * bolus(t, 0.2) + vessel_b[i, j] * 0.6 * bolus(t, 0.8) for i in 1:32, j in 1:32, t in times]
-dyn = TomoImage(data, g; dims=(x=GridAxis(1), y=GridAxis(2), time=times))
-summary(dyn)
+tracer = mouse_tracer()
+summary(tracer)
 
+#-
+
+times = TomoImages.dims(tracer).time
+first(times), last(times), TomoImages.unit(times), meta(tracer)
+
+# `dims` and `unit` are public but not exported, so they are called with the module name.
+#
 # ## Frames over time
 #
-# The frames in turn, from 0.2 s on, when the tracer arrives, each in the coordinates of the space
-# with its time from the time axis; the colors show the concentration from 0 to 0.6 (in arbitrary
-# units):
+# A 3D frame is hard to show at once. Its maximum along `y`, the maximum intensity projection, shows
+# every organ in one 2D image, a view from the front of the mouse. `maximum` with `dims` gives an
+# image. The reduced axis keeps one voxel, which sits at the center of the grid and is as large as
+# the whole grid. `dropdims` removes the axis:
+
+mip = dropdims(maximum(tracer; dims=2); dims=2)
+summary(mip)
+
+# The projection keeps the time dimension, so it is a series of 2D images. The animation shows the
+# frames in turn, in the coordinates of the tracer scanner. The colors show the concentration from 0
+# to 0.7:
 
 k = Observable(1) #hide
-fig = Figure(size=(420, 380)) #hide
-lim = ((-32, 32), (-32, 32)) #hide
-ax = world_axis(fig, (1, 1); title=lift(k -> "t = $(round(times[k]; digits=2)) s", k), limits=lim) #hide
-heatmap!(ax, axiscoords(g, 1), axiscoords(g, 2), lift(k -> parent(dyn)[:, :, k], k); colormap=:inferno, #hide
-         colorrange=(0, 0.6)) #hide
-record(fig, "dynamic_frames.gif", 5:60; framerate=8) do i #hide
+fig = Figure(size=(380, 500)) #hide
+lim = ((-20, 20), (-34, 34)) #hide
+ax = world_axis(fig, (1, 1); title=lift(k -> "t = $(round(times[k]; digits=1)) s", k), limits=lim, ylabel="z (mm)") #hide
+xs, zs = axiscoords(geometry(tracer), 1), axiscoords(geometry(tracer), 3) #hide
+heatmap!(ax, xs, zs, lift(k -> parent(mip)[:, :, k], k); colormap=:inferno, colorrange=(0, 0.7)) #hide
+record(fig, "dynamic_frames.gif", 1:40; framerate=8) do i #hide
   k[] = i #hide
 end #hide
 nothing #hide
-# ![The frames of the dynamic image over time](dynamic_frames.gif)
+# ![The maximum intensity projection of every frame over time](dynamic_frames.gif)
 
-# Single frames are selected by time or by index. [`selectvalue`](@ref) picks the frame nearest to a
-# time; integers select by position, either positionally (`dyn[:, :, 41]`) or by the name of the
-# dimension (`dyn[time=41]`). Both give a 2D image on the same grid. Frame 41 is the frame at 2.0 s:
+# The tracer appears in the aorta first, then in the liver and the kidneys, and collects in the
+# bladder at the bottom.
+#
+# ## Selecting frames
+#
+# [`selectvalue`](@ref) picks the frame nearest to a time. Integers are indices: `tracer[:, :, :,
+# 12]` and `tracer[time=12]` both give frame 12. Each result is a 3D image on the same grid. Frame
+# 12 is at 1.1 s:
 
-early = selectvalue(dyn; time=0.5)
-late = dyn[time=41]
-times[41], geometry(late) === g
+early = selectvalue(tracer; time=0.3)
+late = tracer[time=12]
+times[12], geometry(late) === geometry(tracer)
+
+# ## Reductions over time
+#
+# Reductions over the time dimension keep the grid. The maximum over time shows every voxel the
+# tracer reached. The time dimension keeps size 1, as the plain index range `Base.OneTo(1)` without
+# times, because the result belongs to no single time:
+
+peak = maximum(tracer; dims=4)
+summary(peak), TomoImages.dims(peak).time
 
 #-
 
-fig = Figure(size=(820, 380)) #hide
-ax = world_axis(fig, (1, 1); title="t = 0.5 s", limits=lim) #hide
-world_image!(ax, early; colormap=:inferno, colorrange=(0, 0.6)) #hide
-ax = world_axis(fig, (1, 2); title="t = 2.0 s (frame 41)", limits=lim) #hide
-world_image!(ax, late; colormap=:inferno, colorrange=(0, 0.6)) #hide
-save("dynamic_two_frames.png", fig) #hide
-nothing #hide
-# ![Two frames of the dynamic image, at 0.5 s and at 2.0 s](dynamic_two_frames.png)
-
-# At 0.5 s the tracer has reached vessel A only; at 2.0 s it fills both vessels.
-#
-# ## Labels and masks
-#
-# The vessels are marked on an anatomical image of 0.5 mm pixels, in the same space, as a label map:
-# one integer per pixel, 0 for the background, 1 for vessel A, 2 for vessel B. Each label is drawn
-# 2 mm inside the vessel wall. A [`Segmentation`](@ref) gives the labels their names:
-
-fine = GridGeometry((128, 128); spacing=(0.5, 0.5), origin=(-31.5, -31.5))
-drawn = phantom(fine, [circle((-10.0, 0.0), 4.0, 1.0), circle((13.0, 5.0), 3.0, 2.0)])
-labels = TomoImage(UInt8.(parent(drawn)), fine; dims=(x=GridAxis(1), y=GridAxis(2)))
-seg = Segmentation(labels, ["vessel A", "vessel B"])
-summary(seg)
-
-# A label map marks several regions at once, and they cannot overlap ([Segments and Layers](@ref)
-# explains how a segmentation stores overlapping ones). A mask holds `true` or `false` per pixel and
-# marks one region. [`segment`](@ref) gives the mask of a segment, on the same grid:
-
-mask_a = segment(seg, "vessel A")
-summary(mask_a), geometry(mask_a) === geometry(seg)
-
-#-
-
-fig = Figure(size=(820, 380)) #hide
-ax = world_axis(fig, (1, 1); title="label map (0.5 mm)", limits=lim) #hide
-world_image!(ax, seg; colormap=[:black, :steelblue, :darkorange], colorrange=(0, 2)) #hide
-ax = world_axis(fig, (1, 2); title="t = 2.0 s with the outlines of the labels", limits=lim) #hide
-world_image!(ax, late; colormap=:inferno, colorrange=(0, 0.6)) #hide
-mask_outline!(ax, segment(seg, "vessel A"); color=:steelblue, linewidth=2) #hide
-mask_outline!(ax, segment(seg, "vessel B"); color=:darkorange, linewidth=2) #hide
-save("dynamic_labels.png", fig) #hide
-nothing #hide
-# ![The label map, and a frame of the dynamic image with the outlines of the labels](dynamic_labels.png)
-
-# The labels and the dynamic image are in the same space but on different grids, so they cannot be
-# combined pixel by pixel:
-
-isapprox(geometry(seg), geometry(dyn))
-
-# [`resample`](@ref) brings the segmentation onto the grid of the dynamic image, with
-# [`NearestResampler`](@ref): every 2 mm pixel takes the label of the fine pixel at its center, no
-# label is averaged with its neighbors, and the segments keep their names. Masks are `Bool` and are
-# resampled the same way, so resampling the mask or taking the mask of the resampled segmentation
-# gives the same pixels:
-
-on_grid = resample(seg, geometry(dyn))
-summary(on_grid), parent(resample(mask_a, geometry(dyn))) == parent(segment(on_grid, "vessel A"))
-
-# How the labels overlap the vessels: for each label the fraction of its vessel's pixels it covers,
-# and the number of its pixels outside the vessel:
-
-overlap(mask, vessel) = (covered=count(mask .& vessel) / count(vessel), outside=count(mask .& .!vessel))
-in_a, in_b = parent(segment(on_grid, "vessel A")), parent(segment(on_grid, "vessel B"))
-overlap(in_a, parent(vessel_a) .> 0), overlap(in_b, parent(vessel_b) .> 0)
-
-# The labels cover the inner part of each vessel and no pixel outside it. In a reconstructed image
-# the pixels at the walls mix vessel and background (the partial volume effect); the labels leave
-# them out.
-#
-# ## Concentration over time
-#
-# For every label, the mean of the dynamic image over its pixels, frame by frame:
-
-mean_in(img, mask) = [sum(parent(img[time=k])[mask]) / count(mask) for k in 1:size(img, 3)]
-curve_a = mean_in(dyn, in_a)
-curve_b = mean_in(dyn, in_b);
-
-# The labels lie inside the vessels, so their pixels hold exactly the simulated concentrations, and
-# the curves reproduce them up to the rounding of the mean:
-
-maximum(abs, curve_a .- bolus.(times, 0.2)), maximum(abs, curve_b .- 0.6 .* bolus.(times, 0.8))
-
-# The time axis of the image gives the times of the frames, so the curves are plotted against
-# seconds without separate bookkeeping:
-
-seconds = collect(TomoImages.dims(dyn).time)
-first(seconds), last(seconds), TomoImages.unit(TomoImages.dims(dyn).time)
-
-# The curves, together with the frames and the outlines of the labels:
-
-k = Observable(1) #hide
-fig = Figure(size=(820, 360)) #hide
-ax = world_axis(fig, (1, 1); title=lift(k -> "t = $(round(times[k]; digits=2)) s", k), limits=lim) #hide
-heatmap!(ax, axiscoords(g, 1), axiscoords(g, 2), lift(k -> parent(dyn)[:, :, k], k); colormap=:inferno, #hide
-         colorrange=(0, 0.6)) #hide
-mask_outline!(ax, segment(seg, "vessel A"); color=:steelblue, linewidth=2) #hide
-mask_outline!(ax, segment(seg, "vessel B"); color=:darkorange, linewidth=2) #hide
-ax2 = Axis(fig[1, 2]; xlabel="time (s)", ylabel="mean concentration") #hide
-lines!(ax2, seconds, curve_a; color=:steelblue, label="vessel A") #hide
-lines!(ax2, seconds, curve_b; color=:darkorange, label="vessel B") #hide
-vlines!(ax2, lift(k -> [times[k]], k); color=:gray40) #hide
-axislegend(ax2) #hide
-record(fig, "dynamic_curves.gif", 5:60; framerate=8) do i #hide
-  k[] = i #hide
+fig = Figure(size=(1050, 500)) #hide
+for (j, (title, img, range)) in enumerate((("t = 0.3 s", dropdims(maximum(early; dims=2); dims=2), (0, 0.7)), #hide
+                                           ("t = 1.1 s", dropdims(maximum(late; dims=2); dims=2), (0, 0.7)), #hide
+                                           ("maximum over time", dropdims(maximum(peak; dims=(2, 4)); dims=(2, 4)), (0, 0.7)))) #hide
+  axj = world_axis(fig, (1, j); title, limits=lim, ylabel=j == 1 ? "z (mm)" : "") #hide
+  heatmap!(axj, xs, zs, parent(img); colormap=:inferno, colorrange=range) #hide
 end #hide
+save("dynamic_reductions.png", fig) #hide
 nothing #hide
-# ![The frames with the outlines of the labels, and the mean concentration in both vessels](dynamic_curves.gif)
+# ![Projections of the frames at 0.3 s and 1.1 s and of the maximum over time](dynamic_reductions.png)
+
+# The figure shows maximum intensity projections along `y`, colors from 0 to 0.7. At 0.3 s the
+# tracer fills the aorta and reaches the liver. At 1.1 s it is in the kidneys and the liver, and the
+# aorta is nearly empty. The maximum over time shows all organs it passed.
+#
+# ## The tracer at chosen positions
+#
+# The curve of a voxel over time follows the tracer at one place. The places are the centers of the
+# organs in the simulation, given in [`LPS`](@ref), the patient space of the anatomical image. The
+# transform `t` maps the tracer scanner to LPS, so its inverse maps LPS positions into the tracer
+# scanner. [`world_to_index`](@ref) then gives the voxel:
+
+t = mouse_transform()
+places = ("aorta" => [0.25, 4.0, 0.0], "liver" => [-1.5, -3.0, 16.0], "kidney left" => [5.5, 4.0, 4.0],
+          "bladder" => [0.0, -2.0, -22.0])
+voxel(p) = round.(Int, world_to_index(geometry(tracer), inv(t)(p)))
+curves = [name => parent(tracer)[voxel(p)..., :] for (name, p) in places]
+[name => (time=times[argmax(c)], value=round(maximum(c); digits=2)) for (name, c) in curves]
+
+# The maxima come in order: the aorta at 0.3 s, the liver at 0.8 s, the left kidney at 1.1 s. The
+# bladder still rises at the last frame. The aorta voxel reaches much less than the simulated
+# concentration of 1.0: the blur spreads the tracer of the thin vessel over its neighbors. The
+# curves are plotted against the times of the frames:
+
+fig = Figure(size=(560, 360)) #hide
+ax = Axis(fig[1, 1]; xlabel="time (s)", ylabel="concentration (a.u.)") #hide
+for ((name, c), color) in zip(curves, (:red, :magenta, :deepskyblue, :darkorange)) #hide
+  lines!(ax, collect(times), c; color, label=name) #hide
+end #hide
+axislegend(ax; position=:rt) #hide
+save("dynamic_curves.png", fig) #hide
+nothing #hide
+# ![The concentration at four positions over time](dynamic_curves.png)

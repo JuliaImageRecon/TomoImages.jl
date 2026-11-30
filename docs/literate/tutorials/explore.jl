@@ -1,144 +1,146 @@
 # # Explore a Tomographic Image
 #
-# This tutorial takes one 3D image and reads what it says about itself: where its voxels are, how
-# to show it in millimeters, how to find the voxel at a position and the position of a voxel, how to
-# measure in it, and how to look at it along a tilted structure. It builds on
-# [Getting Started](@ref); [Grids, Spaces and Transforms](@ref) explains the conventions.
+# The tutorials follow one simulated mouse, imaged twice: an anatomical image, as from CT or MRI,
+# and a tracer image, as from SPECT, PET or MPI. This tutorial explores the anatomical image, which
+# shows the body, the aorta, the kidneys, the liver and the bladder. It finds voxels by position,
+# draws slices in millimeters, measures the bladder and follows the tilted aorta. [Grids, Spaces and
+# Transforms](@ref) explains the conventions.
 
-using TomoImages, CairoMakie, LinearAlgebra, ImagePhantoms
+using TomoImages, CairoMakie, LinearAlgebra
 include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
+include(joinpath(pkgdir(TomoImages), "docs", "utils", "mouse.jl")) #hide
 nothing #hide
 
 # ## The image
 #
-# A volume of 64 × 64 × 40 voxels in the patient space [`LPS`](@ref) (`+x` toward the patient's
-# left, `+y` toward the back, `+z` toward the head), with voxels of 1 × 1 × 1.5 mm. It shows a body
-# (value 0.25), two balls (0.75 and 0.5 more, so 1.0 and 0.75) and a thin rod (1.0 more, so 1.25)
-# that runs obliquely through the volume. The body and the balls are objects of ImagePhantoms.jl;
-# the rod is a function of the position in millimeters, evaluated at every voxel center. Each array
-# dimension of the rod image is an index axis of the grid, marked by [`GridAxis`](@ref) and named
-# `x`, `y` and `z`; adding the two images keeps the names of the first:
+# The image is simulated. Two files of these docs are included at the top of every tutorial:
+# `docs/utils/mouse.jl` simulates the mouse, and `docs/utils/figures.jl` holds small plotting
+# helpers that draw every pixel at its position in millimeters. `mouse_anatomy()` evaluates the
+# anatomy of the mouse at every voxel center. A weak periodic pattern stands in for noise.
+#
+# The image has 64 × 48 × 64 voxels of 0.5 × 0.5 × 1 mm. It lies in the patient space [`LPS`](@ref):
+# `+x` points to the left of the mouse, `+y` to its back, `+z` to its head. Its array dimensions are
+# named `x`, `y` and `z`:
 
-g = GridGeometry((64, 64, 40); spacing=(1.0, 1.0, 1.5), origin=(-31.5, -31.5, -29.25), space=LPS())
-objects = [ellipsoid((0.0, 0.0, 0.0), (28.0, 25.0, 28.0), (0.0, 0.0, 0.0), 0.25),
-           ellipsoid((-15.0, 10.0, -10.0), (5.0, 5.0, 5.0), (0.0, 0.0, 0.0), 0.75),
-           ellipsoid((12.5, -7.5, 12.75), (4.0, 4.0, 4.0), (0.0, 0.0, 0.0), 0.5)]
-rod_axis = [1.0, 0.5, 1.0] / 1.5          # a unit vector
-function rod(x, y, z)
-  p = [x, y, z]
-  t = p' * rod_axis                       # distance along the rod from its center at the origin
-  abs(t) < 25 && sum(abs2, p - t * rod_axis) < 2^2 ? 1.0 : 0.0
-end
-rod_img = TomoImage([rod(index_to_world(g, (i, j, k))...) for i in 1:64, j in 1:64, k in 1:40], g;
-                    dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)));
-img = rod_img .+ phantom(g, objects);
-
-# The image knows its size, its geometry and the names of its dimensions:
-
-summary(img)
+anat = mouse_anatomy()
+summary(anat)
 
 #-
 
-geometry(img)
+g = geometry(anat)
 
-# The origin is the center of the first voxel; the spacing is the distance between voxel centers;
-# the direction says that the index axes run along the axes of the space. The volume extends over
-# [`fov`](@ref) millimeters along each index axis, from edge to edge, around its center:
+# The origin is the center of the first voxel, the spacing the distance between voxel centers. The
+# volume extends over [`fov`](@ref) millimeters along each index axis, around its center:
 
 fov(g), fov_center(g)
 
 # ## Slices in millimeters
 #
-# Selecting one index of a dimension gives a 2D image that keeps its place in the volume. With an
-# even number of slices, none lies exactly at the center. Index 20 along `z` is one of the two
-# slices nearest to it, at `z = -0.75` mm:
+# Selecting one index gives a 2D image that keeps its place in the volume. [`world_to_index`](@ref)
+# finds the index of a position, and rounding gives the nearest slice. The axial slice passes
+# through the kidneys near `z = 4` mm. The coronal slice passes near `y = 3.5` mm, the sagittal
+# slice near `x = 0`:
 
-axial, coronal, sagittal = img[z=20], img[y=32], img[x=32]
+kz = round(Int, world_to_index(g, (0.0, 0.0, 4.0))[3])
+ky = round(Int, world_to_index(g, (0.0, 3.5, 0.0))[2])
+kx = round(Int, world_to_index(g, (0.0, 0.0, 0.0))[1])
+axial, coronal, sagittal = anat[z=kz], anat[y=ky], anat[x=kx]
 index_to_world(geometry(axial), (1, 1))
 
-# The three slices, drawn in the coordinates of the space, so that the voxels of 1.5 mm along `z`
-# appear as long as they are (gray scale from 0 to 1.25). They cut the rod near its center; the balls
-# lie away from these slices:
+# The first pixel of the axial slice lies at `z = 3.5` mm, the height of the slice in the volume.
+#
+# The figure draws the three slices in the coordinates of the space, so the voxels of 1 mm along `z`
+# appear as long as they are. The gray scale runs from 0 to 1. In the axial slice the left kidney
+# lies at `+x`, on the right of the figure. The aorta lies between the kidneys. The coronal and the
+# sagittal slice show the aorta only in part, because it runs at a tilt. The sagittal slice also
+# shows the liver toward the head and the bladder toward the tail:
 
-fig = Figure(size=(1050, 380)) #hide
-for (j, (title, s, coords, xl, yl)) in enumerate((("axial, z index 20", axial, (1, 2), "x (mm)", "y (mm)"), #hide
-                                                 ("coronal, y index 32", coronal, (1, 3), "x (mm)", "z (mm)"), #hide
-                                                 ("sagittal, x index 32", sagittal, (2, 3), "y (mm)", "z (mm)"))) #hide
-  ax = world_axis(fig, (1, j); title, xlabel=xl, ylabel=yl, limits=((-33, 33), (-33, 33))) #hide
-  world_image!(ax, s; coords, colorrange=(0, 1.25)) #hide
+fig = Figure(size=(1050, 420)) #hide
+for (j, (title, s, coords, xl, yl, lim)) in enumerate(((("axial, z = $(index_to_world(g, (1, 1, kz))[3]) mm"), axial, (1, 2), "x (mm)", "y (mm)", ((-16, 16), (-12, 12))), #hide
+    ("coronal, y = $(index_to_world(g, (1, ky, 1))[2]) mm", coronal, (1, 3), "x (mm)", "z (mm)", ((-16, 16), (-32, 32))), #hide
+    ("sagittal, x = $(index_to_world(g, (kx, 1, 1))[1]) mm", sagittal, (2, 3), "y (mm)", "z (mm)", ((-12, 12), (-32, 32))))) #hide
+  ax = world_axis(fig, (1, j); title, xlabel=xl, ylabel=yl, limits=lim) #hide
+  j == 3 && (ax.xticks = -12:6:12) #hide
+  world_image!(ax, s; coords, colorrange=(0, 1)) #hide
 end #hide
 save("explore_slices.png", fig) #hide
 nothing #hide
-# ![Axial, coronal and sagittal slices through the center, in millimeters](explore_slices.png)
+# ![Axial, coronal and sagittal slices of the mouse, in millimeters](explore_slices.png)
 
 # ## Positions and voxels
 #
 # [`index_to_world`](@ref) gives the position of a voxel, [`world_to_index`](@ref) the fractional
-# index of a position. The second ball is centered at `(12.5, -7.5, 12.75)` mm, which is the center
-# of a voxel, so its index is a whole number:
+# index of a position. The left kidney is centered at `(5.5, 4.0, 4.0)` mm:
 
-i = world_to_index(g, (12.5, -7.5, 12.75))
+i = world_to_index(g, (5.5, 4.0, 4.0))
 
-#-
+# The position lies halfway between voxel centers along all three axes. `round` picks one of the
+# eight neighboring voxels. Its value is about 0.8, the value of the kidney:
 
-img[Int.(i)...]
+anat[round.(Int, i)...]
 
-# A position between voxel centers gives a fractional index, and the voxel containing it is the
-# nearest one, `round.(Int, i)`. Positions outside the voxels of the image are not in the grid:
+# A position outside the voxels of the image is not in the grid:
 
-(12.5, -7.5, 12.75) in g, (0.0, 0.0, 40.0) in g
+(5.5, 4.0, 4.0) in g, (5.5, 4.0, 40.0) in g
 
 # ## Measuring in millimeters
 #
-# The first ball, as the set of its voxels: their positions give its center, and their number times
-# the volume of one voxel its volume in cubic millimeters, which takes the 1.5 mm along `z` into
-# account:
+# The simulated bladder is a ball of radius 3.5 mm, centered at `(0, -2, -22)` mm. It is the
+# brightest organ, with values around 1.0. Its voxels give its center and its volume: their number
+# times the volume of one voxel, which takes the 1 mm along `z` into account:
 
-ball = findall(==(1.0), parent(img))
-positions = [index_to_world(g, Tuple(c)) for c in ball]
+bladder = findall(>(0.95), parent(anat))
+positions = [index_to_world(g, Tuple(c)) for c in bladder]
 center = sum(positions) / length(positions)
-volume = length(ball) * prod(spacing(g))
-center, volume, 4 / 3 * pi * 5^3
+volume = length(bladder) * prod(spacing(g))
+center, volume, 4 / 3 * pi * 3.5^3
 
-# The center lies within a fraction of a voxel of `(-15, 10, -10)` mm, where the ball was placed;
-# the volume of its voxels is that of a ball of radius 5 mm, up to the voxels at its surface.
+# The center is exactly that of the ball. The volume, 172 mm³, is 4 % below that of the ball, since
+# the voxels only approximate its round surface.
 #
-# ## Along the rod
+# ## Along the aorta
 #
-# The rod runs obliquely through all three slices above, so no slice shows it whole. A grid whose
-# first index axis runs along the rod shows it: 80 × 40 × 1 voxels of 0.75 mm in the plane spanned
-# by the rod and a horizontal direction perpendicular to it (no `z` component), centered at the
-# origin. Its direction matrix holds the rod axis, that direction and their cross product; the
-# origin is the first voxel center, half the extent back from the center:
+# The aorta of the simulated mouse is a tube of 1.2 mm radius. It runs at a tilt from the tail to
+# the head:
 
-u = rod_axis
-v = [-u[2], u[1], 0.0] / hypot(u[1], u[2])
-w = cross(u, v)
-D = hcat(u, v, w)
-plane = GridGeometry((80, 40, 1); spacing=(0.75, 0.75, 0.75), origin=-D * [0.75 * 79 / 2, 0.75 * 39 / 2, 0.0],
-                     direction=D, space=LPS())
-reformat = resample(img, plane);
+tail, head = [3.0, 5.5, -26.0], [-2.5, 2.5, 26.0]
 
-# A profile along the rod is the same with a grid of one voxel across: 120 points of 0.5 mm along
-# the rod axis:
+# So none of the slices above shows it whole. A grid whose first index axis runs along the aorta
+# follows it exactly. Its direction matrix `D` holds three columns:
+#
+# * `u`, along the aorta;
+# * `v`, perpendicular to `u` and to the `z` axis; here it points mostly toward the belly (`-y`);
+# * `w = u × v`.
+#
+# The grid has 120 × 40 × 1 voxels of 0.5 mm and is centered on the middle of the aorta:
 
-line = GridGeometry((120, 1, 1); spacing=(0.5, 0.5, 0.5), origin=-u * 0.5 * 119 / 2, direction=D, space=LPS())
-profile = parent(resample(img, line))[:, 1, 1];
+u = normalize(head - tail)
+v = normalize([-u[2], u[1], 0.0])
+D = hcat(u, v, cross(u, v))
+middle = (tail + head) / 2
+plane = GridGeometry((120, 40, 1); spacing=(0.5, 0.5, 0.5), center=Tuple(middle), direction=D, space=LPS())
+reformat = resample(anat, plane);
+
+# A profile along the aorta uses the same directions, with a grid of 120 × 1 × 1 voxels:
+
+line = GridGeometry((120, 1, 1); spacing=(0.5, 0.5, 0.5), center=Tuple(middle), direction=D, space=LPS())
+profile = parent(resample(anat, line))[:, 1, 1];
 
 #-
 
 fig = Figure(size=(1000, 360)) #hide
-ax = Axis(fig[1, 1]; aspect=DataAspect(), title="plane along the rod", xlabel="along the rod (mm)", #hide
+ax = Axis(fig[1, 1]; aspect=DataAspect(), title="plane along the aorta", xlabel="along the aorta (mm)", #hide
           ylabel="across (mm)") #hide
-heatmap!(ax, 0.75 .* ((1:80) .- 40.5), 0.75 .* ((1:40) .- 20.5), parent(reformat)[:, :, 1]; colormap=:grays, #hide
-         colorrange=(0, 1.25)) #hide
-ax = Axis(fig[1, 2]; title="profile along the rod", xlabel="along the rod (mm)", ylabel="value") #hide
+heatmap!(ax, 0.5 .* ((1:120) .- 60.5), 0.5 .* ((1:40) .- 20.5), parent(reformat)[:, :, 1]; colormap=:grays, #hide
+         colorrange=(0, 1)) #hide
+ax = Axis(fig[1, 2]; title="profile along the aorta", xlabel="along the aorta (mm)", ylabel="value") #hide
 lines!(ax, 0.5 .* ((1:120) .- 60.5), profile) #hide
-save("explore_rod.png", fig) #hide
+save("explore_aorta.png", fig) #hide
 nothing #hide
-# ![The plane along the rod and a profile along its axis](explore_rod.png)
+# ![The plane along the aorta and a profile along its axis](explore_aorta.png)
 
-# In the plane the rod appears whole, 50 mm long, and the plane also cuts the edges of the two balls
-# (at the top and the bottom). The profile shows the value 1.25 of the rod over its length and the
-# body around it. Both are resampled with multilinear interpolation from voxels of 1 × 1 × 1.5 mm:
-# the edges of the rod are smoothed over about one voxel and show the steps of the voxels.
+# The plane uses the gray scale from 0 to 1. It shows the aorta whole, about 52 mm long, from the
+# tail (left) to the head (right). The profile follows the value of the aorta, about 0.9, with the
+# weak pattern of the simulation on it. Beyond both ends it falls to the body and then to 0.
+# `resample` interpolates linearly by default ([`LinearResampler`](@ref)), from voxels of 0.5 × 0.5
+# × 1 mm.

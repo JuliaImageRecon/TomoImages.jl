@@ -42,6 +42,7 @@ makedocs(;
       "Define a Space" => "generated/howto/define_space.md",
       "Write a Resampler" => "generated/howto/write_resampler.md",
       "Produce a Segmentation" => "generated/howto/produce_segmentation.md",
+      "Simulate Data Without the Inverse Crime" => "generated/howto/inverse_crime.md",
     ],
     "Explanation" => [
       "Grids, Spaces and Transforms" => "generated/explanation/conventions.md",
