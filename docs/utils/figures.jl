@@ -46,13 +46,15 @@ end
 function grid_figure(g)
   fig = Figure(size=(560, 460))
   ax = world_axis(fig, (1, 1); title="grid in its space")
+  ax.xautolimitmargin = (0.12, 0.05)   # room for the labels at the edges
+  ax.yautolimitmargin = (0.05, 0.12)
   n1, n2 = size(g)
   poly!(ax, vec([voxel_corners(g, i, j) for i in 1:n1, j in 1:n2]); color=:transparent, strokecolor=:gray80,
         strokewidth=1)
   poly!(ax, voxel_corners(g, n1, n2); color=(:mediumpurple, 0.25), strokecolor=:mediumpurple, strokewidth=1)
   v = voxelsize(g)
   text!(ax, Point2f(index_to_world(g, (n1, n2 + 0.5))); text="voxel size $(v[1]) × $(v[2])", color=:mediumpurple,
-        fontsize=13, align=(:center, :bottom), offset=(0, 4))
+        fontsize=13, align=(:center, :bottom), offset=(0, 12))
   centers = [Point2f(index_to_world(g, (i, j))) for i in 1:n1, j in 1:n2]
   scatter!(ax, vec(centers); color=:gray50, markersize=5)
   o = Point2f(TomoImages.origin(g))
@@ -61,7 +63,7 @@ function grid_figure(g)
   for (d, c) in ((1, :steelblue), (2, :seagreen))
     v = Point2f(TomoImages.direction(g)[:, d] * spacing(g)[d] * 2)
     arrows2d!(ax, [o], [v]; color=c)
-    text!(ax, o + v; text="index axis $d", color=c, fontsize=13, offset=(4, 4))
+    text!(ax, o + v; text="index axis $d", color=c, fontsize=13, offset=d == 1 ? (6, -18) : (-70, 6))
   end
   fig
 end

@@ -6,6 +6,9 @@ resampling check them.
 ```@docs
 AbstractSpatialTransform
 AffineTransform
+AbstractVaryingTransform
+TransformSeries
+TomoImages.seriesdim
 source
 target
 TomoImages.compose

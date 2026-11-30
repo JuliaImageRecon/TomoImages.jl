@@ -68,7 +68,8 @@ spacing(stack), voxelsize(stack), fov(stack)
 # * `x in g` accepts positions up to ``v / 2`` beyond the outermost voxel centers. It checks only
 #   this outer boundary, so positions in gaps between voxels count as inside.
 # * [`isapprox`](@ref Base.isapprox(::GridGeometry, ::GridGeometry)) compares voxel sizes;
-#   selections (next section) and [`transform_geometry`](@ref) keep them.
+#   selections (next section) keep them, and [`transform_geometry`](@ref) multiplies them by the
+#   length a transform gives each direction column.
 # * [`index_to_world`](@ref), [`world_to_index`](@ref), [`fov_center`](@ref) and
 #   [`axiscoords`](@ref) do not use it. Resamplers may (see Resampling below).
 #
@@ -133,8 +134,16 @@ TomoImages.origin(ras), index_to_world(ras, (4, 1, 1)) == t(index_to_world(lps, 
 # * registration or calibration between scanners, computed by other packages.
 #
 # `TomoImages.compose(t2, t1)`, also written `t2 ∘ t1`, applies `t1`, then `t2`, and checks that
-# `target(t1) == source(t2)`. Transforms are stored in the direction resampling needs (next
-# section).
+# `target(t1) == source(t2)`. Resampling needs the transform from the output space to the input
+# space (next section).
+#
+# A [`TransformSeries`](@ref) holds one transform per entry of an image dimension, such as one per
+# frame. An object that moves through a scanner gives an example. The scanner images the same region
+# in every frame, so the frames share one grid in the space of the scanner. In each frame this region
+# lies at a different place in the object, so each frame has its own transform from the scanner into
+# the space of the object. To place the frames on a grid in the object, [`resample`](@ref) takes the
+# inverse series, from the object to the scanner. [Place the Frames of a Moving Object](@ref) shows
+# this.
 #
 # ## Resampling
 #
