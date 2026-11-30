@@ -25,8 +25,8 @@ abstract type AbstractSpace end
 """
     DefaultSpace()
 
-The space of geometries that do not name one: for code that works in a single coordinate system,
-where no image ever meets an image from another scanner or session.
+The space of a geometry created without the keyword `space`. It equals only itself, so a grid in
+`DefaultSpace` meets only grids in `DefaultSpace`.
 """
 struct DefaultSpace <: AbstractSpace end
 
@@ -42,7 +42,7 @@ struct LPS <: AbstractSpace end
 """
     RAS()
 
-The patient space of NIfTI and most neuroimaging tools: `+x` toward the patient's right, `+y` toward
+The patient space of NIfTI: `+x` toward the patient's right, `+y` toward
 anterior, `+z` toward superior. A point with coordinates `(x, y, z)` in [`LPS`](@ref) has the
 coordinates `(-x, -y, z)` in `RAS`.
 """

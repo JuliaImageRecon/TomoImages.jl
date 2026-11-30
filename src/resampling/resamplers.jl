@@ -10,8 +10,9 @@ voxels. A resampler implements
 inputs before the call, and [`TomoImages.resample_eltype`](@ref) if its output has another element
 type than the default. The resampler is the first argument, and its type belongs to the package
 that implements it, so that packages add resamplers without defining methods for types of others.
-A resampler receives the whole image, so it may use the [`voxelsize`](@ref) of the input or the
-target, for example to average over the thickness of a slice.
+`resample!` receives the input image, so a resampler may use the [`voxelsize`](@ref) of the input,
+for example to average over the thickness of a slice. A resampler that needs the target grid
+implements `resample(r::MyResampler, img, target, t; fillvalue)`.
 """
 abstract type AbstractResampler end
 
@@ -19,9 +20,9 @@ abstract type AbstractResampler end
     NearestResampler()
 
 The value of the input voxel nearest to each output position. A position exactly halfway between
-two voxel centers takes the voxel with the even index (Julia's `round`). The default for integer
-and `Bool` images such as label maps and masks, whose values must not be averaged. Reads the input
-as described in [`LinearResampler`](@ref).
+two voxel centers takes the voxel with the even index (Julia's `round`). Keeps the element type.
+[`TomoImages.default_resampler`](@ref) picks it for integer and `Bool` element types. Reads the
+input as described in [`LinearResampler`](@ref).
 """
 struct NearestResampler <: AbstractResampler end
 
@@ -29,9 +30,10 @@ struct NearestResampler <: AbstractResampler end
     LinearResampler()
 
 Multilinear interpolation between the `2^N` input voxels around each output position (bilinear in
-2D, trilinear in 3D). Exact at voxel centers, and for images that are linear in the index at
-positions between the outermost voxel centers; in the outer half voxel the value of the edge voxel
-is taken. The default for images that are not integer or `Bool`.
+2D, trilinear in 3D). Exact at voxel centers, and for images that are linear in the index between
+the outermost voxel centers. In the outer half spacing, the value of the edge voxel is taken.
+[`TomoImages.default_resampler`](@ref) picks it for all element types other than integers and
+`Bool`; integers become `Float32`.
 
 The resamplers of this package interpolate between the voxel centers of the input and read it up to
 half a spacing beyond its outermost voxel centers; positions farther out get `fillvalue`. They do
@@ -89,8 +91,9 @@ default_resampler(img) = eltype(img) <: Union{Integer,Bool} ? NearestResampler()
 
 Whether the resampler `r` can resample `img`; [`resample`](@ref) throws an `ArgumentError`
 otherwise. Defaults to `true`. The resamplers of this package return `false` for an input with a
-spacing of 0 (see [`LinearResampler`](@ref)); [`BSplineResampler`](@ref) also for data that is not
-an `Array`.
+spacing of 0 (see [`LinearResampler`](@ref)). [`BSplineResampler`](@ref) also returns `false` for
+data that is not an `Array`. `LinearResampler` and `BSplineResampler` return `false` for an
+[`AbstractSegmentation`](@ref).
 """
 supports(::AbstractResampler, img) = true
 supports(::Union{NearestResampler,LinearResampler}, img) = isnothing(input_grid_problem(geometry(img)))
@@ -109,10 +112,9 @@ position, interpolated by the resampler `r` (default: [`TomoImages.default_resam
 * `target`: a [`GridGeometry`](@ref) with as many index and world dimensions as the geometry of
   `img`.
 * `t`: without a transform, `target` and the geometry of `img` must be in the same space. With an
-  [`AffineTransform`](@ref), positions are mapped from the space of `target` to the space of `img`:
-  `source(t)` must be the space of `target` (the fixed image) and `target(t)` that of `img` (the
-  moving image). This is the direction registration results are stored in; the output is pulled
-  from the input, so every output voxel gets exactly one value.
+  [`AffineTransform`](@ref), positions are mapped from the space of `target` to the space of
+  `img`: `source(t)` must be the space of `target`, and `target(t)` that of `img`. Every output
+  voxel pulls one value from the input.
 * `fillvalue`: the value of output voxels whose position the resampler cannot read in `img`; for
   the resamplers of this package, positions farther than half a spacing beyond its outermost voxel
   centers.
@@ -147,14 +149,11 @@ function resample(r::AbstractResampler, img::AbstractTomoImage, target::GridGeom
     checkspaces(space(target), source(t), "resample needs a transform from the space of the target grid")
     checkspaces(space(g), TomoImages.target(t), "resample needs a transform into the space of the image")
   end
-  data = parent(img)
-  Tout = resample_eltype(r, eltype(data))
-  imap = index_map(target, g, t; eltype=map_eltype(eltype(data)))
-  sd = griddims(img)
-  outsize = ntuple(d -> (k = findfirst(==(d), sd); k === nothing ? size(data, d) : size(target, k)), ndims(data))
-  out = similar(data, Tout, outsize)
-  resample!(r, out, img, imap; fillvalue=convert(Tout, fillvalue))
-  TomoImage(out, target, dims(img), meta(img))
+  Tout = resample_eltype(r, eltype(img))
+  imap = index_map(target, g, t; eltype=map_eltype(eltype(img)))
+  out = similar(img, Tout, target)
+  resample!(r, parent(out), img, imap; fillvalue=convert(Tout, fillvalue))
+  out
 end
 
 function unsupported_hint(r, g)

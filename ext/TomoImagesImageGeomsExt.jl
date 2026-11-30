@@ -23,13 +23,13 @@ function TomoImages.GridGeometry(ig::ImageGeom{D}; space=DefaultSpace()) where {
 end
 
 """
-    ImageGeom(g::GridGeometry; mask)
+    ImageGeom(g::GridGeometry; mask=trues(size(g)))
 
-The `ImageGeom` of ImageGeoms.jl with the voxels of `g`, for a grid whose direction is diagonal with
-entries `±1` (axis-aligned, possibly flipped), with the support mask `mask` (default: all voxels).
-Throws an `ArgumentError` for other grids, since an `ImageGeom` has no direction, and for a
-spacing of 0. An `ImageGeom` has no voxel size, so that of `g` is not kept. ImageGeoms stores
-offsets in `Float32`.
+The `ImageGeom` of ImageGeoms.jl with the voxels of `g` and the support mask `mask`. The grid must
+be a full grid of its space (`W == N`), with a diagonal direction of entries `±1` (axis-aligned,
+possibly flipped), since an `ImageGeom` has no direction. An `ImageGeom` has no voxel size, so that
+of `g` is not kept. ImageGeoms stores offsets in `Float32`. Throws an `ArgumentError` for other
+grids and for a spacing of 0.
 """
 function ImageGeoms.ImageGeom(g::GridGeometry{N,W}; mask=trues(size(g))) where {N,W}
   D = TomoImages.direction(g)

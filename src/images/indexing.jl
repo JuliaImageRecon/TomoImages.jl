@@ -27,7 +27,8 @@ end
 The part of `img` at the given values of its named non-grid dimensions: the nearest coordinate on a
 numeric axis, the equal label on a [`CategoricalAxis`](@ref) (see [`TomoImages.indexof`](@ref)).
 Each selected dimension is dropped. Indexing with integers and ranges, `img[time=3]`, always means
-indices.
+indices. Throws an `ArgumentError` for a name that is no dimension of `img`, for a grid dimension,
+and for a value that is not on the axis.
 
 # Example
 ```julia

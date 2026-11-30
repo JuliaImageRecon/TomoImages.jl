@@ -8,7 +8,7 @@ interface and the accessors `parent`, [`geometry`](@ref), [`TomoImages.dims`](@r
 abstract type AbstractTomoImage{T,N} <: AbstractArray{T,N} end
 
 """
-    TomoImage(data, geom; dims=(x1=GridAxis(1), ..., dim_d=1:n, ...), meta=(;))
+    TomoImage(data, geom; dims=(x1=GridAxis(1), ..., dim_d=Base.OneTo(n), ...), meta=(;))
 
 A tomographic image: an array `data` whose grid dimensions lie on the geometry `geom`, with a named
 description of every dimension.
@@ -17,14 +17,22 @@ description of every dimension.
   marks index axis `k` of the geometry; every grid axis appears once. Any other dimension is
   described by a vector with one value per index: a [`NumericAxis`](@ref) (ordered coordinates with
   a unit), a [`CategoricalAxis`](@ref) (labels), or any `AbstractVector`. The names are part of the
-  type. Default: the grid axes `x1, x2, ...` first, then `dim_d = 1:n` for further dimensions.
-* `meta`: free metadata; geometry code never reads it.
+  type. Default: the grid axes `x1, x2, ...` first, then `dim_d = Base.OneTo(n)` for further
+  dimensions. An entry `nothing` is replaced by `Base.OneTo(n)`.
+* `meta`: stored and returned by [`meta`](@ref); this package does not read it.
 
-Indexing and `view` with integers, ranges and colons (also by name, `img[time=3]`), `permutedims`,
-`reverse` and broadcasting keep the geometry, the dimensions and the metadata wherever the result
-still has grid dimensions; other indices (vectors, logical masks) give a plain array. Broadcasting
-several images requires them in one space and on the same grid. `parent(img)` is the array, on
-whatever device it lives.
+Operations that keep every voxel at its position give a `TomoImage` with the dimensions and the
+metadata of `img`:
+
+* indexing and `view` with integers, ranges and colons, also by name (`img[time=3]`), as long as a
+  grid dimension is left; the geometry is the selected part of the grid;
+* `reverse`, with a geometry whose direction is flipped;
+* `permutedims`, `map` and broadcasting, with the same geometry. A broadcast whose result has
+  another size than the image gives a plain array.
+
+Other indices, such as vectors and logical masks, give a plain array. `map` and broadcasting with
+several images need them in one space and on the same grid; `map` also needs all arguments of the
+same size. `parent(img)` is the array, on whatever device it lives.
 
 Throws an `ArgumentError` or a `DimensionMismatch` if `dims` does not fit the data and the geometry.
 
@@ -127,9 +135,43 @@ Base.@propagate_inbounds Base.setindex!(img::TomoImage{T,N}, v, I::Vararg{Int,N}
   (img.data[I...] = v; img)
 Base.@propagate_inbounds Base.setindex!(img::TomoImage, v, i::Int) = (img.data[i] = v; img)
 
-Base.similar(img::TomoImage, ::Type{S}, dims::Dims) where {S} =
-  dims == size(img) ? rewrap(img, similar(img.data, S)) : similar(img.data, S, dims)
+# Without a size, similar has the axes of img: the same voxels on the same grid. With a size, the
+# positions of the voxels are unknown (a permutation, a reduction, a concatenation), so the result
+# is an array like the data, on its device, for the generic functions of Base and other packages.
+Base.similar(img::TomoImage, ::Type{S}) where {S} = rewrap(img, similar(img.data, S))
+Base.similar(img::TomoImage, ::Type{S}, dims::Dims) where {S} = similar(img.data, S, dims)
+
+"""
+    similar(img, T, grid::GridGeometry)
+
+An uninitialized [`TomoImage`](@ref) with element type `T` on `grid`, with the dimensions and the
+metadata of `img`: its grid dimensions have the size of `grid`, its other dimensions that of `img`.
+The data is an array like the data of `img`, on the same device. `grid` needs as many index
+dimensions as the geometry of `img`; throws an `ArgumentError` otherwise.
+
+`similar(img)` and `similar(img, T)` give an image on the grid of `img`. `similar(img, T, dims)`
+with a size gives an array like the data of `img`, since the size alone does not place the voxels.
+"""
+function Base.similar(img::AbstractTomoImage, ::Type{S}, grid::GridGeometry) where {S}
+  ndims(grid) == ndims(geometry(img)) ||
+    throw(ArgumentError("the grid has $(ndims(grid)) index dimensions, the geometry of the image $(ndims(geometry(img)))"))
+  data = parent(img)
+  sd = griddims(img)
+  outsize = ntuple(d -> (k = findfirst(==(d), sd); k === nothing ? size(data, d) : size(grid, k)), ndims(data))
+  TomoImage(similar(data, S, outsize), grid, dims(img), meta(img))
+end
 Base.copy(img::TomoImage) = rewrap(img, copy(img.data))
+
+# map is elementwise, so every value stays at its voxel; with several arguments it is broadcasting
+# without the expansion of dimensions
+Base.map(f, img::TomoImage) = rewrap(img, map(f, img.data))
+function Base.map(f, img::TomoImage, rest::AbstractArray...)
+  all(a -> size(a) == size(img), rest) ||
+    throw(DimensionMismatch("map needs arguments of the same size, got $(size(img)) and $(map(size, rest))"))
+  f.(img, rest...)
+end
+# resolves the ambiguity with the method of StaticArrays for a static second argument
+Base.map(f, img::TomoImage, a::StaticArray, rest::AbstractArray...) = invoke(map, Tuple{Any,TomoImage,Vararg{AbstractArray}}, f, img, a, rest...)
 
 Adapt.adapt_structure(to, img::TomoImage) = rewrap(img, adapt(to, img.data))
 

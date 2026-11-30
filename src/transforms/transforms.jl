@@ -7,9 +7,8 @@ point `x`, and `inv(t)` where it has an inverse. The functions of this package t
 ([`resample`](@ref), [`TomoImages.compose`](@ref), [`transform_geometry`](@ref)) accept
 [`AffineTransform`](@ref)s.
 
-Registration results are stored in the direction resampling evaluates: from the space of the fixed
-image (the output grid) to the space of the moving image (the image that is resampled). See
-[`resample`](@ref).
+[`resample`](@ref) takes a transform from the space of the output grid to the space of the image it
+reads.
 """
 abstract type AbstractSpatialTransform end
 
@@ -18,8 +17,9 @@ abstract type AbstractSpatialTransform end
 
 The transform `x -> A * x + b` from positions in the space `source` to positions in the space
 `target`. The spaces are part of the type, so that [`TomoImages.compose`](@ref) and
-[`resample`](@ref) can check them; with `isbits` spaces the transform is `isbits`. `inv(t)` is the
-transform from `target` back to `source`.
+[`resample`](@ref) can check them. With `isbits` spaces the transform is `isbits`. `inv(t)` is the
+transform from `target` back to `source`. Throws a `DimensionMismatch` if `A` is not `W × W` for a
+`b` of length `W`.
 
 # Example
 ```julia
@@ -79,8 +79,8 @@ end
 
     t2 ∘ t1
 
-The transform that applies `t1` and then `t2`: from `source(t1)` to `target(t2)`. Requires
-`target(t1) == source(t2)`.
+The transform that applies `t1` and then `t2`: from `source(t1)` to `target(t2)`. Throws an
+`ArgumentError` unless `target(t1) == source(t2)`.
 """
 function compose(t2::AffineTransform{W}, t1::AffineTransform{W}) where {W}
   checkspaces(target(t1), source(t2), "compose(t2, t1) needs the source of t2 to be the target of t1")

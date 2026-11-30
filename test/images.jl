@@ -18,6 +18,12 @@ end
   @test TomoImages.indexof(t, 0.6) == 2
   @test TomoImages.indexof(t, 2.2) == 5
   @test_throws ArgumentError TomoImages.indexof(t, 2.3)
+  # uneven axes: every value between the ends has a nearest coordinate
+  uneven = [0.0, 1.0, 10.0]
+  @test TomoImages.indexof(uneven, 4.0) == 2 && TomoImages.indexof(uneven, 5.6) == 3
+  @test TomoImages.indexof(uneven, 14.5) == 3 && TomoImages.indexof(uneven, -0.5) == 1
+  @test_throws ArgumentError TomoImages.indexof(uneven, 14.6)
+  @test_throws ArgumentError TomoImages.indexof(uneven, -0.6)
   @test TomoImages.indexof(c, "B") == 2
   # numbers on a categorical axis are labels, not coordinates
   coils = CategoricalAxis([3, 7, 9])
@@ -95,6 +101,75 @@ end
   c .= img .^ 2
   @test parent(c) == data .^ 2 && geometry(c) === g
   @test copy(img) == img && parent(copy(img)) !== data
+end
+
+@testitem "TomoImage: similar" tags = [:images] setup = [MPIImage] begin
+  # without a size: an image on the same grid, with the dimensions and metadata
+  for c in (similar(img), similar(img, Float64))
+    @test c isa TomoImage && geometry(c) === g && TomoImages.dims(c) === TomoImages.dims(img) && meta(c) === meta(img)
+  end
+  @test eltype(similar(img, Float64)) == Float64 && size(similar(img)) == size(img)
+  # with a size: a plain array like the data, also for the size of the image
+  @test similar(img, Float64, (3, 2)) isa Matrix{Float64}
+  @test similar(img, Float32, size(img)) isa Array{Float32,5}
+  # so selections that place voxels elsewhere at the same size give a plain array, not the old geometry
+  perm = img[:, [4, 3, 2, 1], :, :, :]
+  @test perm isa Array{Float32,5} && perm == data[:, [4, 3, 2, 1], :, :, :]
+  @test img[parent(img) .> 10] isa Vector{Float32}
+  # on another grid: grid dimensions from the grid, the others from the image
+  fine = GridGeometry((8, 6, 4); spacing=(0.25, 0.5, 1.0), origin=(0.875, 1.75, 2.5), space=LPS())
+  f = similar(img, Float64, fine)
+  @test f isa TomoImage{Float64,5} && size(f) == (2, 8, 6, 4, 5) && geometry(f) === fine
+  @test TomoImages.dims(f) === TomoImages.dims(img) && meta(f) === meta(img)
+  @test_throws ArgumentError similar(img, Float64, GridGeometry((8, 6)))
+  # permuted dimensions: each grid dimension gets the size of its index axis
+  p = permutedims(img, (5, 4, 3, 2, 1))
+  @test size(similar(p, Float32, fine)) == (5, 4, 6, 8, 2)
+  # every form is inferred
+  @inferred similar(img)
+  @inferred similar(img, Float64)
+  @inferred similar(img, Float64, (3, 2))
+  @inferred similar(img, Float64, fine)
+end
+
+@testitem "TomoImage: map" tags = [:images] setup = [MPIImage] begin
+  # map is elementwise: the result keeps grid, dimensions and metadata, like broadcasting
+  m = map(x -> 2x, img)
+  @test m isa TomoImage && geometry(m) === g && TomoImages.dims(m) === TomoImages.dims(img) && meta(m) === meta(img)
+  @test parent(m) == 2 .* data && m == (x -> 2x).(img)
+  @inferred map(x -> 2x, img)
+  # several arguments: images on the same grid, or arrays of the same size
+  @test map(+, img, img) == parent(img) .* 2 && map(+, img, img) isa TomoImage
+  @test map(+, img, data) isa TomoImage
+  other = TomoImage(data, GridGeometry((4, 3, 2); space=LPS()); dims=TomoImages.dims(img))
+  @test_throws ArgumentError map(+, img, other)
+  # no expansion of dimensions, unlike broadcasting
+  @test_throws DimensionMismatch map(+, img, ones(Float32, 2))
+  # a segmentation maps its labels into a plain image
+  seg = Segmentation(TomoImage(UInt8[0 1; 2 0], GridGeometry((2, 2))), ["a", "b"])
+  @test map(x -> x + 1, seg) isa TomoImage && !(map(x -> x + 1, seg) isa Segmentation)
+end
+
+@testitem "TomoImage: adapt to other devices" tags = [:images] setup = [MPIImage] begin
+  using JLArrays, Adapt
+  # adapt moves the data and keeps geometry, dimensions and metadata
+  d = adapt(JLArray, img)
+  @test parent(d) isa JLArray && geometry(d) === g && TomoImages.dims(d) === TomoImages.dims(img) && meta(d) === meta(img)
+  back = adapt(Array, d)
+  @test parent(back) isa Array && back == img
+  JLArrays.allowscalar(false)
+  # selections, broadcasting and similar stay on the device
+  @test parent(d[2, :, :, :, 3]) isa JLArray && geometry(d[2, :, :, :, 3]) === g
+  b = 2 .* d .+ 1
+  @test b isa TomoImage && parent(b) isa JLArray && Array(parent(b)) == 2 .* data .+ 1
+  @test parent(similar(d)) isa JLArray && similar(d, Float32, (2, 3)) isa JLArray
+  @test parent(map(x -> 2x, d)) isa JLArray && Array(parent(map(x -> 2x, d))) == 2 .* data
+  fine = GridGeometry((8, 6, 4); spacing=(0.25, 0.5, 1.0), origin=(0.875, 1.75, 2.5), space=LPS())
+  @test parent(similar(d, Float32, fine)) isa JLArray
+  # resampling runs on the device and gives the same values as on the CPU
+  r = resample(d, fine)
+  @test parent(r) isa JLArray && Array(parent(r)) == parent(resample(img, fine))
+  JLArrays.allowscalar(true)
 end
 
 @testitem "TomoImage: broadcasting checks space and grid" tags = [:images] begin

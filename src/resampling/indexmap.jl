@@ -13,15 +13,16 @@ end
 @inline (m::IndexMap{N,T})(j) where {N,T} = m.M * SVector{N,T}(Tuple(j)) + m.c
 
 """
-    index_map(out, in[, t]; eltype)
+    index_map(out, in[, t]; eltype=promotion of the element types of out, in and t)
 
 The [`IndexMap`](@ref) from the voxels of the geometry `out` to the continuous voxel indices of the
-geometry `in`: the position of output voxel `j` in the space of `out`, mapped by `t` into the space
-of `in` (without `t`, positions are taken as they are), as an index of `in`; along an axis of `in`
-with spacing 0 (one voxel) the index is 1. Both geometries need the same numbers of index and world
-dimensions. The map is computed in `Float64` and stored in `eltype`, by default the promotion of the
-element types of `out`, `in` and `t` ([`resample`](@ref) passes one derived from the data instead).
-It does not check spaces; [`resample`](@ref) does before it calls `index_map`.
+geometry `in`. Output voxel `j` has a position in the space of `out`. `t` maps it into the space of
+`in`; without `t`, the position is taken as it is. The result is the index of that position in
+`in`. Along an axis of `in` with spacing 0 (one voxel), the index is 1.
+
+Both geometries need the same numbers of index and world dimensions. The map is computed in
+`Float64` and stored in `eltype`; [`resample`](@ref) passes one derived from the data. `index_map`
+does not check spaces; [`resample`](@ref) does before it calls it.
 """
 function index_map(out::GridGeometry{N,W}, in::GridGeometry{N,W}, t=nothing;
                    eltype::Type{T}=map_default_eltype(out, in, t)) where {N,W,T}

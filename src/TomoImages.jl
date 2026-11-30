@@ -1,9 +1,9 @@
 """
     TomoImages
 
-Images that know where they are in space: grid geometries with an origin, a spacing, a direction and
-a named coordinate space; images on such grids with named dimensions; transforms between
-spaces; and resampling from one grid onto another, on CPUs and GPUs.
+Images that know where their voxels are. A grid geometry places the voxels in a named coordinate
+space. An image adds named dimensions to an array on such a grid. Transforms map positions between
+spaces, and resampling puts an image onto another grid. Segmentations store named regions on a grid.
 """
 module TomoImages
 
@@ -21,9 +21,10 @@ export AbstractSpatialTransform, AffineTransform, source, target, transform_betw
 export GridAxis, NumericAxis, CategoricalAxis
 export AbstractTomoImage, TomoImage, geometry, meta, selectvalue
 export AbstractResampler, NearestResampler, LinearResampler, BSplineResampler, resample
+export AbstractSegmentation, Segmentation, Segment, LayerAxis, segments, segment, addsegment, removesegment
 
 public spacename, worlddims, origin, direction, subgrid, compose, checkspaces, support_mask
-public dims, griddims, unit, indexof
+public dims, griddims, unit, indexof, labels
 public resample!, default_resampler, supports, resample_eltype, IndexMap, index_map
 
 include("spaces/spaces.jl")
@@ -31,12 +32,14 @@ include("geometry/geometry.jl")
 include("transforms/transforms.jl")
 include("images/images.jl")
 include("resampling/resampling.jl")
+include("segmentation/segmentation.jl")
 
 """
     support_mask(ig; space=DefaultSpace())
 
-The support mask of an image grid of another package as a [`TomoImage`](@ref) of `Bool` on its
-grid geometry: the voxels that are reconstructed. With ImageGeoms.jl loaded, for an `ImageGeom`.
+The support mask of an image grid of another package, as a [`TomoImage`](@ref) of `Bool` on its
+grid geometry. With ImageGeoms.jl loaded, a method for an `ImageGeom` wraps `ig.mask` without
+copying it.
 """
 function support_mask end
 

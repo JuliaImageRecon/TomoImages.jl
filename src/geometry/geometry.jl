@@ -2,15 +2,15 @@
     AbstractGeometry
 
 Supertype of geometries: maps between voxel indices and positions in a coordinate space. A geometry
-implements `size`, [`index_to_world`](@ref), [`world_to_index`](@ref) and [`space`](@ref). Images
-take any `AbstractGeometry`; indexing images and [`resample`](@ref) need a [`GridGeometry`](@ref).
+implements `size`, `ndims`, [`index_to_world`](@ref), [`world_to_index`](@ref) and [`space`](@ref).
+Images take any `AbstractGeometry`. Indexing images needs [`TomoImages.subgrid`](@ref);
+[`resample`](@ref) needs a [`GridGeometry`](@ref).
 """
 abstract type AbstractGeometry end
 
 """
-    GridGeometry(size; spacing=(1, ..., 1), voxelsize=spacing, origin=zeros(W),
+    GridGeometry(size; spacing=(1, ..., 1), voxelsize=spacing, origin=zeros(W), center=nothing,
                  direction=first N axes, space=DefaultSpace(), eltype=nothing)
-    GridGeometry(size; spacing, voxelsize, center, direction, space, eltype)
 
 A regular grid of `size` voxels (`N` index dimensions) in a coordinate space with `W >= N`
 dimensions. Positions in the space are called world coordinates. Voxel `i` (1-based) has its center
@@ -18,42 +18,42 @@ at
 
     x = origin + direction * (spacing .* (i .- 1))
 
-* `spacing`: the distance between voxel centers along each index axis (default 1), positive. An
-  axis with one voxel has no distance between centers; there the spacing moves no voxel center and
-  may also be 0. It is still the default of `voxelsize` and scales the fractional indices of
-  [`world_to_index`](@ref) along that axis.
-* `voxelsize`: the extent, along each index axis, of the region a voxel stands for, such as the
-  thickness of a slice (default: the spacing). It sets the outer boundary of the grid
-  ([`fov`](@ref), `in`), not the positions of the voxels, and may differ from the spacing
-  (overlapping slices, gaps between slices). It may be 0 only on an axis with one voxel; `fov` and
-  `in` throw if it is 0 along any axis. `isapprox` compares it, and selections (`g[inds...]`) and
-  [`transform_geometry`](@ref) keep it. The resamplers of this package do not use it (see
-  [`LinearResampler`](@ref)).
-* `origin`: the center of the first voxel, in the space (default 0); its length is `W`.
-* `center`: instead of `origin`, the center of the grid ([`fov_center`](@ref)), for example
-  `center=(0, 0, 0)` for a volume centered in its space.
-* `direction`: a `W × N` matrix whose columns are the unit directions of the index axes in the
-  space (default: the first `N` axes of the space). The columns must be orthonormal, so a grid is
-  rotated or reflected but never sheared; a flipped axis is a column with the opposite sign, never
-  a negative spacing.
-* `space`: the coordinate space the origin and direction are given in (an [`AbstractSpace`](@ref)).
-* `eltype`: the floating-point type of spacing, voxel size, origin and direction. By default it is
-  derived from the arguments that are given: the promotion of the floating-point types among
-  `spacing`, `voxelsize`, `origin`, `center` and `direction`. Integers and defaults do not count, so
-  `spacing=(0.5f0, 0.5f0), center=(0, 0)` gives `Float32`; without any floating-point argument it is
-  `Float64`.
+* `spacing`: the distance between voxel centers along each index axis. Default 1. It must be
+  positive; on an axis with one voxel it may be 0. There it moves no voxel center, but it is the
+  default of `voxelsize` and scales the fractional indices of [`world_to_index`](@ref).
+* `voxelsize`: the extent of a voxel along each index axis, such as the thickness of a slice.
+  Default: the spacing. It may differ from the spacing, for slices with gaps or overlap. It may be 0
+  only on an axis with one voxel. [`fov`](@ref) and `in` use it and throw if it is 0.
+  `isapprox`, `g[inds...]` and [`transform_geometry`](@ref) keep it. The resamplers of this package
+  do not use it (see [`LinearResampler`](@ref)).
+* `origin`: the center of the first voxel, of length `W`. Default 0.
+* `center`: instead of `origin`, the center of the grid ([`fov_center`](@ref)).
+* `direction`: a `W × N` matrix. Its columns are the unit directions of the index axes in the
+  space. Default: the first `N` axes of the space. The columns must be orthonormal, so a grid can
+  be rotated or reflected, never sheared. A flipped axis is a column with the opposite sign.
+* `space`: the coordinate space of origin and direction (an [`AbstractSpace`](@ref)).
+* `eltype`: the floating-point type of spacing, voxel size, origin and direction. Without it, the
+  type is the promotion of the floating-point types among `spacing`, `voxelsize`, `origin`,
+  `center` and `direction`. Integers and defaults do not count. Without any floating-point
+  argument it is `Float64`.
 
-`W` is the length of `origin` (or `center`), or the number of rows of `direction`; both must agree.
+`W` is the length of `origin` or `center`, or the number of rows of `direction`. `W > N` describes
+a grid of lower dimension in a larger space, such as a slice of a 3D volume (see `g[inds...]` and
+[`TomoImages.subgrid`](@ref)). The package never converts lengths: all geometries that meet must
+use the same unit. A value of `-0.0` in spacing, voxel size, origin or direction is stored as `0.0`.
 
-`W > N` describes a grid of lower dimension in a larger space, such as a slice of a 3D volume (see
-`g[inds...]` and [`TomoImages.subgrid`](@ref)). Lengths have no unit attached; all geometries of one
-application use the same (mm by convention).
+Throws an `ArgumentError` for:
 
-Throws an `ArgumentError` for: sizes that are not positive; spacings or voxel sizes that are
-negative, not finite, or 0 on an axis with more than one voxel; `spacing` or `voxelsize` with other
-than `N` entries; a non-finite origin; both `origin` and `center`; an `eltype` that is not a
-floating-point type; or a direction whose columns are not orthonormal to within `64 * eps(Float32)`
-(so that directions stored in `Float32` pass). A spacing or voxel size of `-0.0` is stored as `0.0`.
+* sizes that are not positive;
+* spacings or voxel sizes that are negative, not finite, or 0 on an axis with more than one voxel;
+* `spacing` or `voxelsize` with other than `N` entries;
+* a non-finite origin, or both `origin` and `center`;
+* a space with fewer dimensions than the grid (`W < N`);
+* an `eltype` that is not a floating-point type;
+* a direction whose columns are not orthonormal to within `64 * eps(Float32)`, so that directions
+  stored in `Float32` pass.
+
+Throws a `DimensionMismatch` if `direction` is not `W × N`.
 
 # Example
 ```julia
@@ -71,8 +71,9 @@ struct GridGeometry{N,W,T<:AbstractFloat,S,L} <: AbstractGeometry
   space::S
 
   function GridGeometry{N,W,T,S,L}(size, spacing, voxelsize, origin, direction, space) where {N,W,T,S,L}
-    # -0.0 becomes 0.0, so that equal grids compare equal
+    # -0.0 becomes 0.0, so that equal grids compare equal (flipping a direction column negates zeros)
     spacing, voxelsize = spacing .+ zero(T), voxelsize .+ zero(T)
+    origin, direction = origin .+ zero(T), direction .+ zero(T)
     W >= N || throw(ArgumentError("a grid of $N index dimensions needs a space of at least $N dimensions, got $W"))
     all(>(0), size) || throw(ArgumentError("size must be positive, got $size"))
     # 0 only on an axis with one voxel, where no distance between centers exists
@@ -257,15 +258,17 @@ function axiscoords(g::GridGeometry{N,W,T}, d::Integer) where {N,W,T}
 end
 
 """
-    isapprox(a::GridGeometry, b::GridGeometry; atol)
+    isapprox(a::GridGeometry, b::GridGeometry; atol=default_atol(a))
 
-Whether `a` and `b` describe the same voxels: the same size and space, voxel centers and voxel sizes
-that agree to within `atol` (a length in the unit of the geometries; default a thousandth of the
-smallest positive spacing of `a`, else of its smallest positive voxel size, else `sqrt(eps(T))`);
-only `atol` is accepted. The centers are compared at the corners of the grid, which determine an
-affine grid completely; so the spacing along an axis with one voxel, which moves no center, is not
-compared. The default tolerance comes from `a`, so `isapprox(a, b)` and `isapprox(b, a)` can
-differ.
+Whether `a` and `b` describe the same voxels: the same size and space, and voxel sizes and voxel
+centers that agree to within `atol`. Only `atol` is accepted.
+
+* The centers are compared at the corners of the grid, which determine an affine grid completely.
+  Along an axis with one voxel, neither the spacing nor the direction column moves a center, so
+  they are not compared there.
+* `atol` is a length. Its default is a thousandth of the smallest positive spacing of `a`, else of
+  its smallest positive voxel size, else `sqrt(eps(T))`. Because the default comes from `a`,
+  `isapprox(a, b)` and `isapprox(b, a)` can differ.
 """
 function Base.isapprox(a::GridGeometry{N,W}, b::GridGeometry; atol=default_atol(a)) where {N,W}
   (size(a) == size(b) && worlddims(b) == W && space(a) == space(b)) || return false
@@ -288,9 +291,15 @@ end
     in(x, g::GridGeometry)
 
 Whether the position `x` lies within the outer boundary of the voxels of `g`: at most half a voxel
-size beyond the outermost voxel centers along every index axis. Positions in gaps between voxels
-(a voxel size below the spacing) count as inside. For a grid of lower dimension than its space (a
-slice), `x` is projected onto the plane of the grid; its distance from the plane is not checked.
+size beyond the outermost voxel centers along every index axis.
+
+* Positions in gaps between voxels (a voxel size below the spacing) count as inside.
+* For a grid of lower dimension than its space (a slice), `x` is projected onto the plane of the
+  grid; its distance from the plane is not checked.
+* The resamplers of this package read only up to half a spacing beyond the outermost centers. With
+  a voxel size above the spacing, a position can be in `g` and still get the `fillvalue` of
+  [`resample`](@ref).
+
 Throws an `ArgumentError` if a voxel size is 0.
 """
 function Base.in(x, g::GridGeometry{N,W,T}) where {N,W,T}
@@ -313,13 +322,18 @@ Base.getindex(g::GridGeometry{N}, inds::Vararg{Union{Integer,AbstractRange{<:Int
     g[inds...]
     subgrid(g, inds)
 
-The geometry of the voxels `inds` of `g`: one entry per index dimension, an integer (the dimension
-is dropped, with its spacing and voxel size), a range (kept, with its step) or a colon. Every
-selected voxel keeps its position in the space: the origin moves to the first selected voxel, the
-spacing is scaled by the absolute step (not for a range of one voxel), the voxel size is kept (so a
-step above 1 can leave gaps between the voxels), and a range with a negative step flips the
-direction column. Dropping a dimension keeps the space, so the result may be a slice in a space of
-more dimensions; a range such as `3:3` instead keeps the axis with one voxel and its voxel size.
+The geometry of the voxels `inds` of `g`, with one entry per index dimension. Every selected voxel
+keeps its position in the space.
+
+* An integer drops the dimension, with its spacing and voxel size. The space stays, so the result
+  may be a slice in a space of more dimensions.
+* A range keeps the dimension. The origin moves to the first selected voxel, and the spacing is
+  scaled by the absolute step (not for a range of one voxel). The voxel size is kept, so a step
+  above 1 can leave gaps between the voxels. A negative step flips the direction column.
+* A colon keeps the dimension as it is. A range such as `3:3` keeps an axis with one voxel.
+
+Throws a `BoundsError` for indices outside the grid and an `ArgumentError` for an empty range or
+indices that are not integers, integer ranges or colons.
 """
 function subgrid(g::GridGeometry{N}, I::Tuple) where {N}
   length(I) == N || throw(ArgumentError("need $N indices, got $(length(I))"))

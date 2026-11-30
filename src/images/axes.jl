@@ -16,10 +16,10 @@ end
 """
     NumericAxis(values; unit=nothing)
 
-An ordered axis with a coordinate for every index, in its own unit: time in s, echo time in ms,
-frequency in kHz. It is an `AbstractVector` of its coordinates, which should be sorted (selection by
-value assumes it; it is not checked). `unit` is any value that describes
-them (a string, or a unit of Unitful.jl).
+An ordered axis with a coordinate for every index, such as the times of frames or the echo times.
+It is an `AbstractVector` of its coordinates. The coordinates should be sorted: selection by value
+assumes this and does not check it. `unit` is stored and returned by [`TomoImages.unit`](@ref);
+this package does not read it.
 
 Any `AbstractVector` can describe a non-grid dimension; `NumericAxis` adds the unit.
 """
@@ -58,10 +58,14 @@ unit(::AbstractVector) = nothing
 """
     indexof(axis, value)
 
-The index of `value` on the axis. On a numeric axis (a vector of numbers that is not a
-[`CategoricalAxis`](@ref)) the index of the nearest coordinate, which must lie within half the
-distance to its neighbor at the ends (on an axis of one coordinate, the value must be equal); on
-other axes the index of the first equal element. Throws an `ArgumentError` if there is none.
+The index of `value` on the axis.
+
+* On a numeric axis (a vector of numbers that is not a [`CategoricalAxis`](@ref)): the index of
+  the nearest coordinate. Beyond the first or last coordinate, `value` may lie at most half the
+  distance to its neighbor away. On an axis with one coordinate, `value` must equal it.
+* On other axes: the index of the first element that `isequal` to `value`.
+
+Throws an `ArgumentError` if there is no such index.
 """
 function indexof(a::AbstractVector{<:Number}, v::Number)
   k = argmin(abs.(a .- v))
@@ -69,7 +73,9 @@ function indexof(a::AbstractVector{<:Number}, v::Number)
     a[k] == v || throw(ArgumentError("$v is not the coordinate $(a[k]) of the axis"))
     return k
   end
-  # inside the axis the nearest coordinate is always within half a gap; beyond the ends it may not be
+  lo, hi = extrema(a)
+  lo <= v <= hi && return k
+  # beyond an end the nearest coordinate is that end; at most half the gap to its neighbor away
   gap = k == firstindex(a) ? abs(a[k+1] - a[k]) : abs(a[k] - a[k-1])
   abs(a[k] - v) <= gap / 2 ||
     throw(ArgumentError("$v lies outside the coordinates $(first(a)) to $(last(a)) of the axis"))
