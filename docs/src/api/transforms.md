@@ -8,7 +8,7 @@ AbstractSpatialTransform
 AffineTransform
 AbstractVaryingTransform
 TransformSeries
-TomoImages.seriesdim
+Tomograms.seriesdim
 source
 target
 Tomograms.compose

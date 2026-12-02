@@ -68,7 +68,7 @@ end
   # the bed moves 2 mm along z per frame; a position in the scanner lies 2k mm further on the bed
   shift(k) = AffineTransform(Matrix(1.0I, 3, 3), [0.0, 0.0, 2.0k]; source=Scanner(), target=Bed())
   ts = TransformSeries([shift(k) for k in 0:2])
-  @test source(ts) == Scanner() && target(ts) == Bed() && length(ts) == 3 && TomoImages.seriesdim(ts) == :time
+  @test source(ts) == Scanner() && target(ts) == Bed() && length(ts) == 3 && Tomograms.seriesdim(ts) == :time
   @test ts isa AbstractVaryingTransform && ts isa AbstractSpatialTransform
   @test ts[2]([1.0, 2.0, 3.0]) ≈ [1.0, 2.0, 5.0]
   @test inv(ts)[3]([0.0, 0.0, 4.0]) ≈ [0.0, 0.0, 0.0] && source(inv(ts)) == Bed()
@@ -76,7 +76,7 @@ end
   struct Room <: AbstractSpace end
   toroom = AffineTransform(Matrix(1.0I, 3, 3), [10.0, 0.0, 0.0]; source=Bed(), target=Room())
   @test (toroom ∘ ts)[3]([0.0, 0.0, 0.0]) ≈ [10.0, 0.0, 4.0] && target(toroom ∘ ts) == Room()
-  @test_throws ArgumentError TomoImages.compose(ts, toroom)
+  @test_throws ArgumentError Tomograms.compose(ts, toroom)
   # checks: not empty, one pair of spaces
   @test_throws ArgumentError TransformSeries(AffineTransform[])
   @test_throws ArgumentError TransformSeries([shift(0), toroom])
@@ -84,10 +84,10 @@ end
   # a slab of one voxel along z in the scanner, three frames of the moving bed
   scanner = GridGeometry((4, 4, 1); spacing=(1.0, 1.0, 2.0), center=(0, 0, 0), space=Scanner())
   data = cat([fill(Float64(k), 4, 4, 1) for k in 1:3]...; dims=4)
-  img = TomoImage(data, scanner; dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3), time=NumericAxis([0.0, 0.5, 1.0]; unit="s")))
+  img = Tomogram(data, scanner; dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3), time=NumericAxis([0.0, 0.5, 1.0]; unit="s")))
   bed = GridGeometry((4, 4, 6); spacing=(1.0, 1.0, 2.0), center=(0, 0, 5.0), space=Bed())
   r = resample(NearestResampler(), img, bed, inv(ts); fillvalue=NaN)
-  @test r isa TomoImage && size(r) == (4, 4, 6, 3) && geometry(r) === bed && TomoImages.dims(r).time == [0.0, 0.5, 1.0]
+  @test r isa Tomogram && size(r) == (4, 4, 6, 3) && geometry(r) === bed && Tomograms.dims(r).time == [0.0, 0.5, 1.0]
   # frame k covers the bed slab at z = 2(k - 1), the voxel index k; the others get the fill value
   for k in 1:3
     @test all(==(k), parent(r)[:, :, k, k])
@@ -99,8 +99,8 @@ end
   stitched = dropdims(sum(ifelse.(covered, parent(r), 0.0); dims=4) ./ max.(sum(covered; dims=4), 1); dims=4)
   @test stitched[1, 1, 1:3] == [1.0, 2.0, 3.0] && all(iszero, stitched[:, :, 4:6])
   # the default resampler, segmentations and the checks
-  @test resample(img, bed, inv(ts); fillvalue=NaN) isa TomoImage
-  seg = Segmentation(TomoImage(UInt8.(data .== 2), scanner; dims=TomoImages.dims(img)), ["frame two"])
+  @test resample(img, bed, inv(ts); fillvalue=NaN) isa Tomogram
+  seg = Segmentation(Tomogram(UInt8.(data .== 2), scanner; dims=Tomograms.dims(img)), ["frame two"])
   @test resample(seg, bed, inv(ts)) isa Segmentation
   @test_throws ArgumentError resample(img, bed, ts)                                     # wrong direction
   @test_throws DimensionMismatch resample(img, bed, TransformSeries([inv(shift(k)) for k in 0:1]))
@@ -115,7 +115,7 @@ end
   struct Bed <: AbstractSpace end
   ts = TransformSeries([AffineTransform(Matrix(1.0I, 3, 3), [0.0, 0.0, 2.0k]; source=Bed(), target=Scanner()) for k in 0:2])
   scanner = GridGeometry((4, 4, 1); spacing=(1.0, 1.0, 2.0), space=Scanner())
-  img = TomoImage(rand(Float32, 4, 4, 1, 3), scanner; dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3), time=1:3))
+  img = Tomogram(rand(Float32, 4, 4, 1, 3), scanner; dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3), time=1:3))
   bed = GridGeometry((4, 4, 6); spacing=(1.0, 1.0, 2.0), space=Bed())
   JLArrays.allowscalar(false)
   r = resample(adapt(JLArray, img), bed, ts)

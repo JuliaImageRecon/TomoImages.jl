@@ -133,7 +133,7 @@ Tomograms.origin(ras), index_to_world(ras, (4, 1, 1)) == t(index_to_world(lps, (
 #   packages that read the metadata);
 # * registration or calibration between scanners, computed by other packages.
 #
-# `TomoImages.compose(t2, t1)`, also written `t2 ∘ t1`, applies `t1`, then `t2`, and checks that
+# `Tomograms.compose(t2, t1)`, also written `t2 ∘ t1`, applies `t1`, then `t2`, and checks that
 # `target(t1) == source(t2)`. Resampling needs the transform from the output space to the input
 # space (next section).
 #

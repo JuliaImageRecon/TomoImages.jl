@@ -347,7 +347,7 @@ end
 supports(::LinearResampler, ::AbstractSegmentation) = false
 supports(::BSplineResampler, ::AbstractSegmentation) = false
 
-# a method for varying transforms too: with the untyped `t` below, the method of AbstractTomoImage for
+# a method for varying transforms too: with the untyped `t` below, the method of AbstractTomogram for
 # varying transforms would be ambiguous
 resample(r::AbstractResampler, seg::Segmentation, target::GridGeometry, t::AbstractVaryingTransform; kwargs...) =
   resample_segments(r, seg, target, t; kwargs...)

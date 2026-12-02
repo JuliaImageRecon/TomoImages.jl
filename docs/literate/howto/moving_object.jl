@@ -5,9 +5,9 @@
 # resamples each frame to its position in the object and averages the frames into one volume.
 # [Grids, Spaces and Transforms](@ref) explains spaces and transforms.
 
-using TomoImages, CairoMakie
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "mouse.jl")) #hide
+using Tomograms, CairoMakie
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "figures.jl")) #hide
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "mouse.jl")) #hide
 nothing #hide
 
 # ## The frames lie on one grid in the scanner
@@ -36,7 +36,7 @@ length(move), source(move), target(move)
 # position, mapped by the `k`-th transform. A scanner would deliver this 4D image:
 
 frames = [anatomy_value(move[k](index_to_world(slab, (i, j, l)))) for i in 1:64, j in 1:48, l in 1:3, k in 1:20]
-img = TomoImage(frames, slab;
+img = Tomogram(frames, slab;
                 dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3), time=NumericAxis(0.25 .* (0:19); unit="s")))
 summary(img)
 
@@ -83,7 +83,7 @@ slices(k) = extrema(findall(vec(any(covered[:, :, :, k]; dims=(1, 2)))))
 
 values = ifelse.(covered, parent(placed), 0.0)
 counts = dropdims(sum(covered; dims=4); dims=4)
-volume = TomoImage(dropdims(sum(values; dims=4); dims=4) ./ ifelse.(counts .> 0, counts, NaN), body;
+volume = Tomogram(dropdims(sum(values; dims=4); dims=4) ./ ifelse.(counts .> 0, counts, NaN), body;
                    dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
 count(isnan, parent(volume)) ÷ (64 * 48)
 

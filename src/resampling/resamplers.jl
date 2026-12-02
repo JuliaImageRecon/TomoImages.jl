@@ -124,7 +124,7 @@ position, interpolated by the resampler `r` (default: [`Tomograms.default_resamp
 The other dimensions are resampled one by one, with the same positions except along the dimension
 of a varying transform; the description of the
 dimensions and the metadata are kept. Throws an `ArgumentError` if the spaces, the number of
-dimensions or the resampler (see [`TomoImages.supports`](@ref)) do not fit, or if the image has no
+dimensions or the resampler (see [`Tomograms.supports`](@ref)) do not fit, or if the image has no
 non-grid dimension named `seriesdim(t)`. Throws a `DimensionMismatch` if the varying transform
 and that dimension differ in length.
 
@@ -162,7 +162,7 @@ function resample(r::AbstractResampler, img::AbstractTomogram, target::GridGeome
 end
 
 # A varying transform: every entry of its dimension of the image with its own transform.
-function resample(r::AbstractResampler, img::AbstractTomoImage, target::GridGeometry, t::AbstractVaryingTransform;
+function resample(r::AbstractResampler, img::AbstractTomogram, target::GridGeometry, t::AbstractVaryingTransform;
                   fillvalue=zero(resample_eltype(r, eltype(img))))
   D = dims(img)
   name = seriesdim(t)
@@ -179,7 +179,7 @@ function resample(r::AbstractResampler, img::AbstractTomoImage, target::GridGeom
     throw(ArgumentError("the target grid has $(ndims(target)) index and $(worlddims(target)) world dimensions, " *
                         "the grid of the image $(ndims(g)) and $(worlddims(g))"))
   checkspaces(space(target), source(t), "resample needs a transform from the space of the target grid")
-  checkspaces(space(g), TomoImages.target(t), "resample needs a transform into the space of the image")
+  checkspaces(space(g), Tomograms.target(t), "resample needs a transform into the space of the image")
   Tout = resample_eltype(r, eltype(img))
   out = similar(img, Tout, target)
   for k in 1:length(t)

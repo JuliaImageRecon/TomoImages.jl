@@ -9,7 +9,7 @@ positions in another (its [`target`](@ref)). Every transform implements `source(
 * An [`AbstractVaryingTransform`](@ref) holds one transform per entry of an image dimension and has
   no `t(x)`.
 
-[`resample`](@ref) and [`TomoImages.compose`](@ref) accept both kinds; [`transform_geometry`](@ref)
+[`resample`](@ref) and [`Tomograms.compose`](@ref) accept both kinds; [`transform_geometry`](@ref)
 takes an `AffineTransform`.
 
 [`resample`](@ref) takes a transform from the space of the output grid to the space of the image it
@@ -152,7 +152,7 @@ Supertype of transforms that vary along a dimension of an image: one transform o
 of that dimension, for example per frame when an object moves through a scanner. All of them map
 from the same [`source`](@ref) to the same [`target`](@ref). A varying transform implements
 `source(t)`, `target(t)`, `length(t)`, `t[k]` (the transform of entry `k`) and
-[`TomoImages.seriesdim`](@ref)`(t)` (the name of the dimension). [`resample`](@ref) uses only these.
+[`Tomograms.seriesdim`](@ref)`(t)` (the name of the dimension). [`resample`](@ref) uses only these.
 """
 abstract type AbstractVaryingTransform <: AbstractSpatialTransform end
 
