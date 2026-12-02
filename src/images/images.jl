@@ -1,5 +1,5 @@
 include("axes.jl")
-include("Tomogram.jl")
+include("tomograms.jl")
 include("indexing.jl")
 include("broadcast.jl")
 include("operations.jl")
