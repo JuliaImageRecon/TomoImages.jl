@@ -1,12 +1,12 @@
 # # Grids, Spaces and Transforms
 #
 # This page explains grids, spaces, transforms, resampling and the dimensions of an image.
-# [Wrap a Reconstruction in a TomoImage](@ref) applies these conventions. [Define a Space](@ref) and
+# [Wrap a Reconstruction in a Tomogram](@ref) applies these conventions. [Define a Space](@ref) and
 # [Write a Resampler](@ref) show how to add spaces and resamplers. [Conventions of Formats and
 # Packages](@ref) compares the conventions with DICOM and NIfTI.
 
-using TomoImages, CairoMakie
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
+using Tomograms, CairoMakie
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "figures.jl")) #hide
 nothing #hide
 
 # ## Grids
@@ -95,12 +95,12 @@ world_to_index(single, (1.0, 2.0, 8.0)), voxelsize(single)
 
 volume = GridGeometry((8, 8, 4); spacing=(1.0, 1.0, 2.0), direction=[c -s 0; s c 0; 0 0 1])
 slice = volume[:, :, 3]
-size(TomoImages.direction(slice)), index_to_world(slice, (2, 5)) == index_to_world(volume, (2, 5, 3))
+size(Tomograms.direction(slice)), index_to_world(slice, (2, 5)) == index_to_world(volume, (2, 5, 3))
 
 # ## Spaces
 #
 # A position is a list of numbers. The numbers mean something only in a coordinate system, such as
-# that of a CT scanner, an MPI scanner or a patient. TomoImages calls a coordinate system a space.
+# that of a CT scanner, an MPI scanner or a patient. Tomograms calls a coordinate system a space.
 # [`LPS`](@ref) is the patient space of DICOM: `+x` points to the patient's left, `+y` to the back,
 # `+z` to the head. [`RAS`](@ref) flips `x` and `y`. A grid without the keyword `space` lies in
 # [`DefaultSpace`](@ref), which equals only itself.
@@ -115,7 +115,7 @@ size(TomoImages.direction(slice)), index_to_world(slice, (2, 5)) == index_to_wor
 t = transform_between(LPS(), RAS())
 lps = GridGeometry((4, 4, 2); origin=(10.0, 20.0, 30.0), space=LPS())
 ras = transform_geometry(lps, t)
-TomoImages.origin(ras), index_to_world(ras, (4, 1, 1)) == t(index_to_world(lps, (4, 1, 1)))
+Tomograms.origin(ras), index_to_world(ras, (4, 1, 1)) == t(index_to_world(lps, (4, 1, 1)))
 
 # A space holds no numbers about other spaces; how two spaces relate is the job of transforms.
 # Spaces are types, so packages define their own ([Define a Space](@ref)), and they are part of the
@@ -132,7 +132,7 @@ TomoImages.origin(ras), index_to_world(ras, (4, 1, 1)) == t(index_to_world(lps, 
 #   packages that read the metadata);
 # * registration or calibration between scanners, computed by other packages.
 #
-# `TomoImages.compose(t2, t1)`, also written `t2 ∘ t1`, applies `t1`, then `t2`, and checks that
+# `Tomograms.compose(t2, t1)`, also written `t2 ∘ t1`, applies `t1`, then `t2`, and checks that
 # `target(t1) == source(t2)`. Transforms are stored in the direction resampling needs (next
 # section).
 #
@@ -141,7 +141,7 @@ TomoImages.origin(ras), index_to_world(ras, (4, 1, 1)) == t(index_to_world(lps, 
 # [`resample`](@ref) computes, for every voxel of the output grid, where to read in the input:
 # output index → position in the output space → (transform) → position in the input space →
 # fractional input index. The whole chain is one affine map from output to input indices
-# ([`TomoImages.IndexMap`](@ref)), computed once. Each output voxel gets exactly one value. The
+# ([`Tomograms.IndexMap`](@ref)), computed once. Each output voxel gets exactly one value. The
 # opposite, sending every input voxel to the output, leaves some output voxels without a value or
 # gives some several, as soon as the grids differ in spacing or orientation.
 #

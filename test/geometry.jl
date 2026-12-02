@@ -10,8 +10,8 @@
   @test LPS() != RAS()
   @test Session(1) == Session(1)
   @test Session(1) != Session(2)
-  @test TomoImages.spacename(LPS()) == "LPS"
-  @test TomoImages.spacename(Session(3)) == "Session"
+  @test Tomograms.spacename(LPS()) == "LPS"
+  @test Tomograms.spacename(Session(3)) == "Session"
   @test isbitstype(Session)
 end
 
@@ -81,7 +81,7 @@ end
       @test eltype(axiscoords(g, 2)) == T
       @test eltype(affine(g)) == T
       @test eltype(g[2:2:8, :, 3]) == T && eltype(g[1, 2, 3]) == T
-      @test eltype(TomoImages.subgrid(g, (2:4, 1:6, 1:4))) == T
+      @test eltype(Tomograms.subgrid(g, (2:4, 1:6, 1:4))) == T
       # the positions are those of the Float64 grid, to the precision of T
       @test index_to_world(g, (8, 6, 4)) ≈ index_to_world(ref, (8, 6, 4)) rtol = 4eps(T)
       @test fov_center(g) ≈ [1, -2, 3] rtol = 4eps(T)
@@ -187,7 +187,7 @@ end
   @inferred GridGeometry((4, 1); spacing=(1.0, 0.0), voxelsize=(1.0, 2.0))
   @inferred world_to_index(GridGeometry((4, 1); spacing=(1.0, 0.0)), (0.0, 3.0))
   @inferred fov(GridGeometry((4, 2); voxelsize=(1.0, 3.0)))
-  @inferred TomoImages.default_atol(GridGeometry((2, 1); spacing=Float16.((1, 0))))
+  @inferred Tomograms.default_atol(GridGeometry((2, 1); spacing=Float16.((1, 0))))
 end
 
 # fov and in computed as before where the voxel size is the spacing: fov as spacing * size (one
@@ -202,7 +202,7 @@ end
     @test (x in g) == old(x)
   end
   # away from the edges in agrees with nearest-neighbor resampling of ones onto a one-voxel grid
-  img = TomoImage(ones(4, 3), g)
+  img = Tomogram(ones(4, 3), g)
   inside(x) = parent(resample(NearestResampler(), img, GridGeometry((1, 1); origin=x)))[1] == 1
   for x in ((0.3, 0.0), (0.649, 0.0), (0.651, 0.0), (0.4, 0.549), (0.4, 0.551))
     @test (x in g) == inside(x)
@@ -223,7 +223,7 @@ end
   @test fov(sl) ≈ [4, 6, 3]
   # the index map agrees with world_to_index after index_to_world
   vol = GridGeometry((5, 4, 3); spacing=(1.0, 1.5, 2.0), origin=(-1.0, 0.0, 2.0))
-  m = TomoImages.index_map(vol, sl)
+  m = Tomograms.index_map(vol, sl)
   @test all(m(Tuple(j)) ≈ world_to_index(sl, index_to_world(vol, Tuple(j))) for j in CartesianIndices(size(vol)))
   # a 2D grid in a 3D space with spacing 0 on its second axis
   p = GridGeometry((4, 1); spacing=(1.0, 0.0), voxelsize=(1.0, 2.0), origin=(0.0, 0.0, 0.0), direction=R[:, 1:2])
@@ -274,17 +274,17 @@ end
   # a negative step flips the direction column instead of the spacing
   s = g[8:-2:2, :, 1:4]
   @test spacing(s) == SVector(1.0, 1.0, 2.0)
-  @test TomoImages.direction(s)[:, 1] == SVector(-1.0, 0.0, 0.0)
+  @test Tomograms.direction(s)[:, 1] == SVector(-1.0, 0.0, 0.0)
   # dropping a dimension gives a slice that stays in the 3D space
   slice = g[:, 3, :]
   @test size(slice) == (8, 4)
-  @test TomoImages.worlddims(slice) == 3
+  @test Tomograms.worlddims(slice) == 3
   for k in CartesianIndices(size(slice))
     @test index_to_world(slice, Tuple(k)) == index_to_world(g, (k[1], 3, k[2]))
   end
   @test_throws BoundsError g[0:2, :, :]
   # subgrid takes colons like indexing does
-  @test TomoImages.subgrid(g, (:, 3, :)) == g[:, 3, :]
+  @test Tomograms.subgrid(g, (:, 3, :)) == g[:, 3, :]
   # a geometry is indexed like an array: CartesianIndices and positions inside it
   @test CartesianIndices(g) == CartesianIndices((8, 6, 4))
   @test index_to_world(g, (1, 1, 1)) in g && index_to_world(g, (8, 6, 4)) in g

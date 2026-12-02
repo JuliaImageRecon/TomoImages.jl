@@ -6,9 +6,9 @@
 # tracer at the centers of the organs. [Overlay Images from Two Modalities](@ref) introduces the
 # tracer image; [Measure a Tracer in Segmented Organs](@ref) measures it in whole organs.
 
-using TomoImages, CairoMakie
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "mouse.jl")) #hide
+using Tomograms, CairoMakie
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "figures.jl")) #hide
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "mouse.jl")) #hide
 nothing #hide
 
 # ## The time series
@@ -26,8 +26,8 @@ summary(tracer)
 
 #-
 
-times = TomoImages.dims(tracer).time
-first(times), last(times), TomoImages.unit(times), meta(tracer)
+times = Tomograms.dims(tracer).time
+first(times), last(times), Tomograms.unit(times), meta(tracer)
 
 # `dims` and `unit` are public but not exported, so they are called with the module name.
 #
@@ -77,7 +77,7 @@ times[12], geometry(late) === geometry(tracer)
 # times, because the result belongs to no single time:
 
 peak = maximum(tracer; dims=4)
-summary(peak), TomoImages.dims(peak).time
+summary(peak), Tomograms.dims(peak).time
 
 #-
 

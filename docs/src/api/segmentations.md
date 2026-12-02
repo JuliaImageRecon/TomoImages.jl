@@ -10,7 +10,7 @@ Segment
 LayerAxis
 segments
 segment
-TomoImages.labels
+Tomograms.labels
 addsegment
 removesegment
 ```

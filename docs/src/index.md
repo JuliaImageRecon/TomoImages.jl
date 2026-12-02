@@ -1,21 +1,21 @@
-# TomoImages.jl
+# Tomograms.jl
 
 *Placement, orientation and dimensions for tomographic images.*
 
-TomoImages.jl stores a reconstructed image together with its place in space. It records where
+Tomograms.jl stores a reconstructed image together with its place in space. It records where
 each voxel lies and how the grid is oriented. It records the coordinate system of these positions,
 called a *space*. It also records what each dimension means. With this information, images from
 different scanners and modalities can be compared and resampled onto each other, on the CPU or a
 GPU.
 
 ```@example home
-using TomoImages
+using Tomograms
 
 # 64 × 64 × 32 voxels of 0.5 × 0.5 × 1 mm in LPS, the patient space with +x toward the patient's
 # left, +y toward the back and +z toward the head, centered at (0, 0, 0)
 g = GridGeometry((64, 64, 32); spacing=(0.5, 0.5, 1.0), center=(0, 0, 0), space=LPS())
 # the three array dimensions are the index axes 1 to 3 of the grid, named x, y and z
-img = TomoImage(rand(Float32, 64, 64, 32), g; dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
+img = Tomogram(rand(Float32, 64, 64, 32), g; dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
 slice = img[z=16]                               # a 64 × 64 image that keeps its place in the volume
 index_to_world(geometry(slice), (1, 1)), space(slice)
 ```
@@ -26,7 +26,7 @@ summary(resample(img, coarse))                  # the image on a coarser grid, m
 ```
 
 !!! warning
-    TomoImages.jl is at version 0.1. Its interface may change with any release.
+    Tomograms.jl is at version 0.1. Its interface may change with any release.
 
 ## Background
 
@@ -44,7 +44,7 @@ dimension holds one image per tracer. Two images whose numbers look alike may co
 body.
 
 Registration, segmentation and viewers need this information. So does overlaying an MPI image on a
-CT image. It must stay correct through every slice, permutation and resampling. TomoImages keeps it
+CT image. It must stay correct through every slice, permutation and resampling. Tomograms keeps it
 with the image, as Rasters.jl does for the coordinate systems of maps (see
 [Related Packages](@ref)). The package never converts lengths. All geometries that meet must
 use the same unit. The examples use millimeters, as DICOM and NIfTI do.
@@ -55,11 +55,11 @@ use the same unit. The examples use millimeters, as DICOM and NIfTI do.
 and a direction matrix for rotated and reflected grids. It lies in a space. Grids have any number of
 dimensions, and a slice keeps its place in the space of its volume.
 
-**Spaces as types.** TomoImages has a default space and the patient spaces LPS and RAS. Other
+**Spaces as types.** Tomograms has a default space and the patient spaces LPS and RAS. Other
 packages define their own, for example for the coordinates of a scanner. Images in different spaces
 are only combined through a transform that connects the spaces.
 
-**Images with named dimensions.** A `TomoImage` wraps any `AbstractArray`, also a GPU array. It adds
+**Images with named dimensions.** A `Tomogram` wraps any `AbstractArray`, also a GPU array. It adds
 the geometry, a name for every dimension, values or labels for the other dimensions (time,
 contrast, coil, echo), and metadata. Grid dimensions may sit anywhere among the others, as in MPI
 reconstructions with (contrast, x, y, z, time). Operations that keep the voxels in place, such as
@@ -76,10 +76,10 @@ such as label maps are resampled with the nearest neighbor by default, so labels
 algorithm or a person drew them. Overlapping segments lie in layers.
 
 **Extension by other packages.** Other packages add spaces, resamplers and image types by
-subtyping. TomoImages itself depends only on Adapt, Interpolations, KernelAbstractions, LinearAlgebra
+subtyping. Tomograms itself depends only on Adapt, Interpolations, KernelAbstractions, LinearAlgebra
 and StaticArrays.
 
-**Data types only.** TomoImages holds the results: reconstructed images, segmentations
+**Data types only.** Tomograms holds the results: reconstructed images, segmentations
 and transforms. The algorithms that compute them, such as reconstruction, segmentation and
 registration, live in other packages. So do file readers and viewers. They exchange their results
 through these types.
@@ -94,7 +94,7 @@ through these types.
     transform.
   - [Analyze a Dynamic Image](@ref): frames over time.
   - [Measure a Tracer in Segmented Organs](@ref): segment the anatomy, measure the tracer.
-- How-to guides: [Wrap a Reconstruction in a TomoImage](@ref), [Define a Space](@ref),
+- How-to guides: [Wrap a Reconstruction in a Tomogram](@ref), [Define a Space](@ref),
   [Write a Resampler](@ref), [Produce a Segmentation](@ref),
   [Simulate Data Without the Inverse Crime](@ref).
 - Explanation: [Grids, Spaces and Transforms](@ref) and [Segments and Layers](@ref).

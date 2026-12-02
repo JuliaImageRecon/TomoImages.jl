@@ -1,12 +1,12 @@
 # # Write a Resampler
 #
 # [`resample`](@ref) takes the resampler as its first argument. A resampler is a type of its own, so
-# a package adds one by defining a type and a method for it, without changing TomoImages. This guide
+# a package adds one by defining a type and a method for it, without changing Tomograms. This guide
 # writes a resampler for masks that keeps thin structures, which nearest-neighbor resampling can
 # lose on a coarser grid. [Grids, Spaces and Transforms](@ref) explains how resampling works.
 
-using TomoImages, CairoMakie
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
+using Tomograms, CairoMakie
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "figures.jl")) #hide
 nothing #hide
 
 # ## The problem
@@ -14,7 +14,7 @@ nothing #hide
 # A mask of a vessel one pixel wide (a pixel is a 2D voxel), on a grid of 1 mm:
 
 g = GridGeometry((32, 32); spacing=(1.0, 1.0), origin=(0.0, 0.0))
-vessel = TomoImage([i == 15 for i in 1:32, j in 1:32], g);
+vessel = Tomogram([i == 15 for i in 1:32, j in 1:32], g);
 
 # On a grid of 2 mm, the center of every coarse pixel lies halfway between two columns of fine
 # pixels. [`NearestResampler`](@ref) reads one of them; here, with positions exactly halfway, it
@@ -46,25 +46,25 @@ nothing #hide
 # ## The resampler
 #
 # `AnyNeighbor` marks an output pixel if any input pixel around its position is marked. A resampler
-# implements [`TomoImages.resample!`](@ref). It fills the output array `out`. For an output index
+# implements [`Tomograms.resample!`](@ref). It fills the output array `out`. For an output index
 # `j`, `imap(j)` is the fractional input index at the same position. Both use the order of the
 # geometry's index axes; this resampler also requires that order for the array dimensions.
 # Positions more than half a spacing outside the input get the keyword `fillvalue`, which
 # `resample` always passes. In the outer half spacing, the edge value is used, as in the resamplers
 # of this package.
 #
-# [`TomoImages.supports`](@ref) states which images it takes: `Bool` data in an `Array`, only grid
-# dimensions, in the order of the index axes. [`TomoImages.resample_eltype`](@ref) states that it
+# [`Tomograms.supports`](@ref) states which images it takes: `Bool` data in an `Array`, only grid
+# dimensions, in the order of the index axes. [`Tomograms.resample_eltype`](@ref) states that it
 # returns `Bool`:
 
 struct AnyNeighbor <: AbstractResampler end
 
-function TomoImages.supports(::AnyNeighbor, img)
-  eltype(img) == Bool && parent(img) isa Array && TomoImages.griddims(img) == ntuple(identity, ndims(img))
+function Tomograms.supports(::AnyNeighbor, img)
+  eltype(img) == Bool && parent(img) isa Array && Tomograms.griddims(img) == ntuple(identity, ndims(img))
 end
-TomoImages.resample_eltype(::AnyNeighbor, ::Type) = Bool
+Tomograms.resample_eltype(::AnyNeighbor, ::Type) = Bool
 
-function TomoImages.resample!(::AnyNeighbor, out, img, imap; fillvalue)
+function Tomograms.resample!(::AnyNeighbor, out, img, imap; fillvalue)
   data = parent(img)
   n = size(data)
   for j in CartesianIndices(out)
@@ -100,7 +100,7 @@ nothing #hide
 # For an image it does not support, `resample` refuses before the call:
 
 try #hide
-resample(AnyNeighbor(), TomoImage(rand(32, 32), g), coarse)
+resample(AnyNeighbor(), Tomogram(rand(32, 32), g), coarse)
 catch e #hide
   print(sprint(showerror, e)) #hide
 end #hide
@@ -118,6 +118,6 @@ end #hide
 # the two geometries and the transform, so a resampler never handles spaces or directions.
 #
 # For a GPU, the loop becomes a KernelAbstractions kernel on `KernelAbstractions.get_backend(out)`.
-# The map is `isbits`, so it is passed as a kernel argument (see [`TomoImages.IndexMap`](@ref)). Its
+# The map is `isbits`, so it is passed as a kernel argument (see [`Tomograms.IndexMap`](@ref)). Its
 # element type is that of the data, at least `Float32`. The kernel in `src/resampling/kernels.jl` is
 # a model.

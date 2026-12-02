@@ -4,25 +4,25 @@
 struct TomoStyle <: Broadcast.AbstractArrayStyle{Any} end
 TomoStyle(::Val) = TomoStyle()
 
-Base.BroadcastStyle(::Type{<:TomoImage}) = TomoStyle()
+Base.BroadcastStyle(::Type{<:Tomogram}) = TomoStyle()
 Base.BroadcastStyle(s::TomoStyle, ::Broadcast.AbstractArrayStyle) = s
 Base.BroadcastStyle(s::TomoStyle, ::Broadcast.DefaultArrayStyle) = s
 Base.BroadcastStyle(s::TomoStyle, ::TomoStyle) = s
 
 firstimage(bc::Broadcast.Broadcasted) = firstimage(bc.args)
 firstimage(args::Tuple) = firstimage(firstimage(args[1]), Base.tail(args))
-firstimage(img::TomoImage, rest) = img
+firstimage(img::Tomogram, rest) = img
 firstimage(::Any, rest) = firstimage(rest)
 firstimage(x) = x
 firstimage(::Tuple{}) = nothing
 
 unwrap(bc::Broadcast.Broadcasted) = Broadcast.broadcasted(bc.f, map(unwrap, bc.args)...)
-unwrap(img::TomoImage) = parent(img)
+unwrap(img::Tomogram) = parent(img)
 unwrap(x) = x
 
-images(bc::Broadcast.Broadcasted) = mapreduce(images, vcat, bc.args; init=AbstractTomoImage[])
-images(img::AbstractTomoImage) = AbstractTomoImage[img]
-images(x) = AbstractTomoImage[]
+images(bc::Broadcast.Broadcasted) = mapreduce(images, vcat, bc.args; init=AbstractTomogram[])
+images(img::AbstractTomogram) = AbstractTomogram[img]
+images(x) = AbstractTomogram[]
 
 function checkgrids(bc, dest=nothing)
   imgs = dest === nothing ? images(bc) : vcat(images(dest), images(bc))
@@ -41,7 +41,7 @@ function Base.similar(bc::Broadcast.Broadcasted{TomoStyle}, ::Type{T}) where {T}
   axes(bc) == axes(img) ? rewrap(img, data) : data
 end
 
-function Base.copyto!(dest::TomoImage, bc::Broadcast.Broadcasted{TomoStyle})
+function Base.copyto!(dest::Tomogram, bc::Broadcast.Broadcasted{TomoStyle})
   checkgrids(bc, dest)
   copyto!(parent(dest), Broadcast.instantiate(unwrap(bc)))
   dest

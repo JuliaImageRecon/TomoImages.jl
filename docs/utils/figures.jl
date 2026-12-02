@@ -2,7 +2,7 @@
 # every pixel as the quadrilateral it covers, so that rotated grids appear rotated. Included
 # invisibly by the pages.
 
-using CairoMakie, TomoImages
+using CairoMakie, Tomograms
 
 # the four corners of pixel (i, j) in the space of g, as the world coordinates `coords` (two of them)
 pixel_corners(g, i, j, coords) = [Point2f(index_to_world(g, (i + a, j + b))[collect(coords)])
@@ -11,7 +11,7 @@ pixel_corners(g, i, j, coords) = [Point2f(index_to_world(g, (i + a, j + b))[coll
 # a 2D image (or a slice of a 3D image) in the world coordinates `coords`
 function world_image!(ax, img; coords=(1, 2), colormap=:grays, colorrange=extrema(parent(img)), kwargs...)
   g = geometry(img)
-  D = TomoImages.direction(g)
+  D = Tomograms.direction(g)
   # the index axes along the two drawn axes of the space (also a slice of a volume): a heatmap
   if D[collect(coords), :] == [1 0; 0 1]
     xs = [index_to_world(g, (i, 1))[coords[1]] for i in 1:size(g, 1)]
@@ -37,7 +37,7 @@ end
 
 # the four corners of the region of voxel (i, j) of a 2D grid: its center ± half the voxel size
 function voxel_corners(g, i, j)
-  c, D, v = index_to_world(g, (i, j)), TomoImages.direction(g), voxelsize(g)
+  c, D, v = index_to_world(g, (i, j)), Tomograms.direction(g), voxelsize(g)
   [Point2f(c + D * (v .* [a, b])) for (a, b) in ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5))]
 end
 
@@ -55,11 +55,11 @@ function grid_figure(g)
         fontsize=13, align=(:center, :bottom), offset=(0, 4))
   centers = [Point2f(index_to_world(g, (i, j))) for i in 1:n1, j in 1:n2]
   scatter!(ax, vec(centers); color=:gray50, markersize=5)
-  o = Point2f(TomoImages.origin(g))
+  o = Point2f(Tomograms.origin(g))
   scatter!(ax, [o]; color=:darkorange, markersize=12)
   text!(ax, o; text="origin: center of pixel (1, 1)", offset=(8, -16), color=:darkorange, fontsize=13)
   for (d, c) in ((1, :steelblue), (2, :seagreen))
-    v = Point2f(TomoImages.direction(g)[:, d] * spacing(g)[d] * 2)
+    v = Point2f(Tomograms.direction(g)[:, d] * spacing(g)[d] * 2)
     arrows2d!(ax, [o], [v]; color=c)
     text!(ax, o + v; text="index axis $d", color=c, fontsize=13, offset=(4, 4))
   end

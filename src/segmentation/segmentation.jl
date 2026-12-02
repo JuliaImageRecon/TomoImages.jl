@@ -2,12 +2,12 @@
     AbstractSegmentation{T,N}
 
 Supertype of segmentations: images whose values say which segments a voxel belongs to. A
-segmentation implements the interface of [`AbstractTomoImage`](@ref), [`segments`](@ref) and
+segmentation implements the interface of [`AbstractTomogram`](@ref), [`segments`](@ref) and
 [`segment`](@ref). [`addsegment`](@ref), [`removesegment`](@ref), selections that keep the segments
 and [`resample`](@ref) with segments are methods for [`Segmentation`](@ref); other subtypes add
 their own.
 """
-abstract type AbstractSegmentation{T,N} <: AbstractTomoImage{T,N} end
+abstract type AbstractSegmentation{T,N} <: AbstractTomogram{T,N} end
 
 """
     Segment(name, layer, value, meta=NamedTuple())
@@ -58,7 +58,7 @@ Base.getindex(a::LayerAxis, r::AbstractRange{<:Integer}) = (@boundscheck checkbo
     Segmentation(labels, segments)
     Segmentation(geom; eltype=UInt8)
 
-Segments on a grid, stored as label maps: `labels` is an [`AbstractTomoImage`](@ref) of integers on
+Segments on a grid, stored as label maps: `labels` is an [`AbstractTomogram`](@ref) of integers on
 the grid, and a segment is the set of voxels whose label is its value in its layer (see
 [`Segment`](@ref)). Several label maps over the same grid, for segments that overlap, are layers
 along a dimension marked by a [`LayerAxis`](@ref). Other non-grid dimensions are allowed, such as
@@ -71,7 +71,7 @@ time; a segment is the same object in every frame and may be empty in some.
 * `geom`: an empty segmentation, all labels 0 and no segments, on the grid `geom`, with labels of
   type `eltype` in an `Array`.
 
-A segmentation is an image of its labels: [`geometry`](@ref), [`TomoImages.dims`](@ref),
+A segmentation is an image of its labels: [`geometry`](@ref), [`Tomograms.dims`](@ref),
 [`meta`](@ref) and `parent` are those of `labels`.
 
 * Indexing with integers, ranges and colons, also by name, gives a segmentation with the segments
@@ -80,7 +80,7 @@ A segmentation is an image of its labels: [`geometry`](@ref), [`TomoImages.dims`
 * [`resample`](@ref) keeps the segments. It needs a resampler that keeps integer labels, such as
   [`NearestResampler`](@ref), the default. `LinearResampler` and `BSplineResampler` throw an
   `ArgumentError`.
-* Broadcasting, `map` and reductions give a plain [`TomoImage`](@ref) of the result: labels are not
+* Broadcasting, `map` and reductions give a plain [`Tomogram`](@ref) of the result: labels are not
   quantities to compute with. `seg .== 2` is an image of `Bool`.
 * [`segment`](@ref) gives the mask of a segment; [`addsegment`](@ref) and [`removesegment`](@ref)
   give a segmentation with one segment more or less.
@@ -98,17 +98,17 @@ seg = addsegment(seg, hotspot_mask; name="hotspot")   # overlaps the vessel: a s
 segment(seg, "hotspot")                              # a Bool image on g
 ```
 """
-struct Segmentation{T<:Integer,N,I<:AbstractTomoImage{T,N}} <: AbstractSegmentation{T,N}
+struct Segmentation{T<:Integer,N,I<:AbstractTomogram{T,N}} <: AbstractSegmentation{T,N}
   image::I
   segments::Vector{Segment}
-  function Segmentation(image::I, segments::AbstractVector{<:Segment}) where {T<:Integer,N,I<:AbstractTomoImage{T,N}}
+  function Segmentation(image::I, segments::AbstractVector{<:Segment}) where {T<:Integer,N,I<:AbstractTomogram{T,N}}
     s = Vector{Segment}(segments)
     checksegments(image, s)
     new{T,N,I}(image, s)
   end
 end
 
-function Segmentation(labels::AbstractTomoImage{<:Integer}, names::AbstractVector{<:AbstractString})
+function Segmentation(labels::AbstractTomogram{<:Integer}, names::AbstractVector{<:AbstractString})
   isnothing(layerdim(dims(labels))) ||
     throw(ArgumentError("labels with layers need the segments with their layers; give a vector of Segments"))
   lo, hi = isempty(labels) ? (0, 0) : extrema(parent(labels))
@@ -118,9 +118,9 @@ function Segmentation(labels::AbstractTomoImage{<:Integer}, names::AbstractVecto
 end
 
 Segmentation(geom::AbstractGeometry; eltype::Type{<:Integer}=UInt8) =
-  Segmentation(TomoImage(zeros(eltype, size(geom)), geom), Segment[])
+  Segmentation(Tomogram(zeros(eltype, size(geom)), geom), Segment[])
 
-function checksegments(image::AbstractTomoImage{T}, segments) where {T}
+function checksegments(image::AbstractTomogram{T}, segments) where {T}
   D = dims(image)
   count(a -> a isa LayerAxis, Tuple(D)) <= 1 ||
     throw(ArgumentError("a segmentation has at most one LayerAxis, got the dimensions $(keys(D))"))
@@ -190,7 +190,7 @@ function segment(seg::Segmentation, name::AbstractString)
   data = parent(layer)
   mask = similar(data, Bool)
   mask .= data .== s.value
-  TomoImage(mask, geometry(layer), dims(layer), meta(layer))
+  Tomogram(mask, geometry(layer), dims(layer), meta(layer))
 end
 
 Base.size(seg::Segmentation) = size(seg.image)
@@ -209,7 +209,7 @@ end
 # A selection of the labels keeps the segments of the selected layers, renumbered.
 function selectsegments(f, seg::Segmentation, I::Tuple)
   img = f(seg.image, I...)
-  img isa AbstractTomoImage || return img
+  img isa AbstractTomogram || return img
   ld = layerdim(dims(seg))
   isnothing(ld) && return Segmentation(img, seg.segments)
   Segmentation(img, layersegments(seg.segments, I[ld], size(seg, ld)))
@@ -222,7 +222,7 @@ layersegments(s, r::AbstractRange{<:Integer}, n) =
 
 # other labels with the description of seg (meta under another name: addsegment has a keyword meta)
 metaof(seg) = meta(seg)
-relabel(seg, data) = TomoImage(data, geometry(seg), dims(seg), metaof(seg))
+relabel(seg, data) = Tomogram(data, geometry(seg), dims(seg), metaof(seg))
 
 function Base.reverse(seg::Segmentation; dims=:)
   ds = dims isa Colon ? (1:ndims(seg)) : dims
@@ -285,7 +285,7 @@ function addsegment(seg::Segmentation{T}, mask::AbstractArray{Bool}; name::Abstr
                     meta=NamedTuple()) where {T}
   any(s -> s.name == name, seg.segments) && throw(ArgumentError("a segment $(repr(name)) exists already"))
   checkmask(seg, mask)
-  m = mask isa AbstractTomoImage ? parent(mask) : mask
+  m = mask isa AbstractTomogram ? parent(mask) : mask
   data = copy(parent(seg))
   ld = layerdim(dims(seg))
   nlayers = isnothing(ld) ? 1 : size(seg, ld)
@@ -304,12 +304,12 @@ function addsegment(seg::Segmentation{T}, mask::AbstractArray{Bool}; name::Abstr
     newdata = similar(data, (size(data)..., 2))
     selectdim(newdata, ndims(data) + 1, 1) .= data
     selectdim(newdata, ndims(data) + 1, 2) .= T.(m)
-    image = TomoImage(newdata, geometry(seg), merge(dims(seg), (layer=LayerAxis(2),)), metaof(seg))
+    image = Tomogram(newdata, geometry(seg), merge(dims(seg), (layer=LayerAxis(2),)), metaof(seg))
   else
     newdata = cat(data, reshape(T.(m), ntuple(d -> d == ld ? 1 : size(data, d), ndims(data))); dims=ld)
     D = dims(seg)
     newdims = NamedTuple{keys(D)}(ntuple(d -> d == ld ? LayerAxis(nlayers + 1) : D[d], length(D)))
-    image = TomoImage(newdata, geometry(seg), newdims, metaof(seg))
+    image = Tomogram(newdata, geometry(seg), newdims, metaof(seg))
   end
   Segmentation(image, [seg.segments; Segment(String(name), nlayers + 1, 1, meta)])
 end
@@ -319,7 +319,7 @@ function checkmask(seg, mask)
   want = isnothing(ld) ? size(seg) : Tuple(size(seg, d) for d in 1:ndims(seg) if d != ld)
   size(mask) == want ||
     throw(DimensionMismatch("the mask has size $(size(mask)); the segmentation without its layers $want"))
-  if mask isa AbstractTomoImage
+  if mask isa AbstractTomogram
     checkspaces(space(seg), space(mask), "a mask needs the space of the segmentation")
     isapprox(geometry(seg), geometry(mask)) ||
       throw(ArgumentError("the mask lies on another grid than the segmentation; resample it onto its grid"))

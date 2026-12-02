@@ -4,17 +4,17 @@
 # [`Segmentation`](@ref): named segments on the grid of the segmented image. Each section starts
 # from a different kind of output. [Segments and Layers](@ref) explains how the segments are stored.
 
-using TomoImages, ImagePhantoms, ImageSegmentation
+using Tomograms, ImagePhantoms, ImageSegmentation
 
 # ## From a label map
 #
 # Segmentation networks return one integer per voxel: 0 for the background and `k` for class `k`.
-# The integers become a [`TomoImage`](@ref) on the grid of the segmented image. A vector of names
+# The integers become a [`Tomogram`](@ref) on the grid of the segmented image. A vector of names
 # gives segment `k` the name `names[k]`:
 
 g = GridGeometry((48, 48); spacing=(1.0, 1.0), center=(0, 0))
 classes = phantom(g, [circle((-10.0, 0.0), 8.0, 1.0), circle((10.0, 0.0), 8.0, 2.0)])  # stands for a network output
-labels = TomoImage(UInt8.(parent(classes)), g)
+labels = Tomogram(UInt8.(parent(classes)), g)
 seg = Segmentation(labels, ["kidney left", "kidney right"])
 segments(seg)
 
@@ -59,7 +59,7 @@ segments(seg)[end]
 noisy = parent(img) .+ [0.1 * sin(7i + 3j) for i in 1:48, j in 1:48]   # a fixed pattern as noise
 seeds = [(CartesianIndex(29, 27), 1), (CartesianIndex(24, 15), 2), (CartesianIndex(2, 2), 3)]
 grown = labels_map(seeded_region_growing(noisy, seeds))
-regions = TomoImage(UInt8.(ifelse.(grown .== 3, 0, grown)), g)
+regions = Tomogram(UInt8.(ifelse.(grown .== 3, 0, grown)), g)
 seg_rg = Segmentation(regions, ["hotspot", "vessel without hotspot"])
 [s.name => count(parent(segment(seg_rg, s.name))) for s in segments(seg_rg)]
 
@@ -69,7 +69,7 @@ seg_rg = Segmentation(regions, ["hotspot", "vessel without hotspot"])
 # ## Metadata of a segment
 #
 # A segment carries any metadata in the keyword `meta`: a color for viewers, the algorithm, the
-# model and its version, codes of a terminology. TomoImages never reads it, and the segments of one
+# model and its version, codes of a terminology. Tomograms never reads it, and the segments of one
 # segmentation may carry metadata of different types:
 
 seg = addsegment(seg, (img .> 0.5) .& (img .< 2.5); name="vessel without hotspot",
@@ -83,7 +83,7 @@ segments(seg)[end].meta
 
 times = NumericAxis([0.0, 0.5, 1.0]; unit="s")
 moving = [phantom(g, [circle((-10.0 + 10t, 0.0), 5.0, 1.0)]) for t in times]
-frames = TomoImage(UInt8.(stack(parent.(moving))), g; dims=(x=GridAxis(1), y=GridAxis(2), time=times))
+frames = Tomogram(UInt8.(stack(parent.(moving))), g; dims=(x=GridAxis(1), y=GridAxis(2), time=times))
 cell = Segmentation(frames, ["cell"])
 summary(segment(cell, "cell"))
 
@@ -99,7 +99,7 @@ summary(segment(cell, "cell"))
 stored = zeros(UInt8, 48, 48, 2)                 # as read from a file
 stored[:, :, 1] .= parent(img) .> 0.5             # layer 1: the vessel, value 1
 stored[:, :, 2] .= parent(img) .> 2.5             # layer 2: the hotspot, value 1
-layered = TomoImage(stored, g; dims=(x=GridAxis(1), y=GridAxis(2), layer=LayerAxis(2)))
+layered = Tomogram(stored, g; dims=(x=GridAxis(1), y=GridAxis(2), layer=LayerAxis(2)))
 fromfile = Segmentation(layered, [Segment("vessel", 1, 1), Segment("hotspot", 2, 1)])
 parent(segment(fromfile, "hotspot")) == parent(segment(seg, "hotspot"))
 

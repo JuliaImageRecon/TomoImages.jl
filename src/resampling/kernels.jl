@@ -41,7 +41,7 @@ end
   out[I] = sample(r, data, It, pos, n, p, fillvalue)
 end
 
-function resample!(r::Union{NearestResampler,LinearResampler}, out::AbstractArray, img::AbstractTomoImage,
+function resample!(r::Union{NearestResampler,LinearResampler}, out::AbstractArray, img::AbstractTomogram,
                    imap::IndexMap; fillvalue=zero(eltype(out)))
   data = parent(img)
   sd = griddims(img)

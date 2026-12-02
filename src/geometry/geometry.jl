@@ -3,7 +3,7 @@
 
 Supertype of geometries: maps between voxel indices and positions in a coordinate space. A geometry
 implements `size`, `ndims`, [`index_to_world`](@ref), [`world_to_index`](@ref) and [`space`](@ref).
-Images take any `AbstractGeometry`. Indexing images needs [`TomoImages.subgrid`](@ref);
+Images take any `AbstractGeometry`. Indexing images needs [`Tomograms.subgrid`](@ref);
 [`resample`](@ref) needs a [`GridGeometry`](@ref).
 """
 abstract type AbstractGeometry end
@@ -39,7 +39,7 @@ at
 
 `W` is the length of `origin` or `center`, or the number of rows of `direction`. `W > N` describes
 a grid of lower dimension in a larger space, such as a slice of a 3D volume (see `g[inds...]` and
-[`TomoImages.subgrid`](@ref)). The package never converts lengths: all geometries that meet must
+[`Tomograms.subgrid`](@ref)). The package never converts lengths: all geometries that meet must
 use the same unit. A value of `-0.0` in spacing, voxel size, origin or direction is stored as `0.0`.
 
 Throws an `ArgumentError` for:

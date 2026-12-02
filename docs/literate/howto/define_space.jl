@@ -1,12 +1,12 @@
 # # Define a Space
 #
-# A space names the coordinate system of a grid or the ends of a transform. TomoImages defines the
+# A space names the coordinate system of a grid or the ends of a transform. Tomograms defines the
 # patient spaces [`LPS`](@ref) and [`RAS`](@ref) and a [`DefaultSpace`](@ref); a scanner, a session
 # or an atlas gets its own space in the package that knows it. This guide defines spaces and the
 # transforms between them that are known from acquisition metadata. [Grids, Spaces and
 # Transforms](@ref) explains what spaces are for.
 
-using TomoImages
+using Tomograms
 
 # ## A space for a scanner
 #
@@ -34,11 +34,11 @@ struct Session <: AbstractSpace
 end
 Session(1) == Session(1), Session(1) == Session(2)
 
-# [`TomoImages.spacename`](@ref) names a space in messages and displays; by default the name of its
+# [`Tomograms.spacename`](@ref) names a space in messages and displays; by default the name of its
 # type. A method for your own type gives a better one:
 
-TomoImages.spacename(s::Session) = "session $(s.id)"
-TomoImages.spacename(Session(2))
+Tomograms.spacename(s::Session) = "session $(s.id)"
+Tomograms.spacename(Session(2))
 
 # ## Transforms known from metadata
 #
@@ -54,7 +54,7 @@ end
 # For a scanner whose axes are parallel to those of the patient space, the relation is a shift along
 # `z` by the bed position (other orientations of the patient add a rotation or reflection):
 
-TomoImages.transform_between(s::Scanner, p::LPS, bed::BedPosition) =
+Tomograms.transform_between(s::Scanner, p::LPS, bed::BedPosition) =
   AffineTransform([1 0 0; 0 1 0; 0 0 1], [0.0, 0.0, bed.z]; source=s, target=p)
 
 t = transform_between(Scanner(), LPS(), BedPosition(120.0))
@@ -69,11 +69,11 @@ space(h), index_to_world(h, (64, 64, 32)) ≈ t(index_to_world(g, (64, 64, 32)))
 # to RAS. To resample an image of the scanner onto a grid in LPS, [`resample`](@ref) needs the
 # transform from the grid's space to the image's space, here `inv(t)` (from LPS to the scanner).
 #
-# [`resample`](@ref), [`transform_geometry`](@ref) and [`TomoImages.compose`](@ref) check spaces.
+# [`resample`](@ref), [`transform_geometry`](@ref) and [`Tomograms.compose`](@ref) check spaces.
 # Composing transforms whose spaces do not chain is an error:
 
 try #hide
-TomoImages.compose(t, t)
+Tomograms.compose(t, t)
 catch e #hide
   print(sprint(showerror, e)) #hide
 end #hide

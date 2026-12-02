@@ -1,11 +1,11 @@
-# # Wrap a Reconstruction in a TomoImage
+# # Wrap a Reconstruction in a Tomogram
 #
-# A reconstruction ends with an array. This guide wraps it in a [`TomoImage`](@ref). The image then
+# A reconstruction ends with an array. This guide wraps it in a [`Tomogram`](@ref). The image then
 # knows the positions of its voxels, the names of its dimensions and its metadata. The examples are
 # an oblique MRI volume with echoes and coils, and an MPI time series with contrasts.
 # [Grids, Spaces and Transforms](@ref) explains the conventions.
 
-using TomoImages
+using Tomograms
 
 # ## What a scanner reports
 #
@@ -44,7 +44,7 @@ fov_center(g) ≈ center
 # numbers as labels. `meta` is free: the package reads none of it, and the keys here are an example.
 
 reco = zeros(ComplexF32, 64, 64, 8, 3, 4)
-img = TomoImage(reco, g;
+img = Tomogram(reco, g;
                 dims=(read=GridAxis(1), phase=GridAxis(2), slice=GridAxis(3),
                       echo=NumericAxis([5.0, 10.0, 15.0]; unit="ms"), coil=CategoricalAxis(1:4)),
                 meta=(quantity="MR signal", unit="a.u.", method="direct reconstruction"))
@@ -70,17 +70,17 @@ matrix = (20, 20, 10)
 voxel = (40.0, 40.0, 20.0) ./ matrix
 g = GridGeometry(matrix; spacing=voxel, center=(0.0, 0.0, 5.0), space=MPIScanner())
 c = rand(Float32, 2, 20, 20, 10, 50)
-mpi = TomoImage(c, g;
+mpi = Tomogram(c, g;
                 dims=(contrast=CategoricalAxis(["tracer A", "tracer B"]),
                       x=GridAxis(1), y=GridAxis(2), z=GridAxis(3),
                       time=NumericAxis(0.0215 .* (0:49); unit="s")),
                 meta=(quantity="concentration", unit="mmol/L"))
 summary(mpi)
 
-# The same functions apply as for the MRI image. [`TomoImages.griddims`](@ref) gives the array
+# The same functions apply as for the MRI image. [`Tomograms.griddims`](@ref) gives the array
 # dimensions of the grid axes:
 
-summary(selectvalue(mpi; contrast="tracer B", time=0.5)), TomoImages.griddims(mpi)
+summary(selectvalue(mpi; contrast="tracer B", time=0.5)), Tomograms.griddims(mpi)
 
 # ## Checklist
 #

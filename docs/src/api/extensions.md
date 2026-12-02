@@ -9,7 +9,7 @@ convert between `ImageGeom` and [`GridGeometry`](@ref) and fill grid geometries 
 ```@docs
 GridGeometry(::ImageGeoms.ImageGeom)
 ImageGeoms.ImageGeom(::GridGeometry)
-TomoImages.support_mask
+Tomograms.support_mask
 ```
 
 ## ImagePhantoms.jl

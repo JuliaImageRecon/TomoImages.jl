@@ -8,9 +8,9 @@
 # anatomical image. [Grids, Spaces and Transforms](@ref) explains spaces and transforms, and [Define
 # a Space](@ref) how packages define them.
 
-using TomoImages, CairoMakie
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "mouse.jl")) #hide
+using Tomograms, CairoMakie
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "figures.jl")) #hide
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "mouse.jl")) #hide
 nothing #hide
 
 # ## Two spaces
@@ -66,7 +66,7 @@ nothing #hide
 # grid with its space set to LPS shows this:
 
 gt = geometry(frame)
-naive = TomoImage(parent(frame), GridGeometry(size(gt); spacing=Tuple(spacing(gt)), center=Tuple(fov_center(gt)),
+naive = Tomogram(parent(frame), GridGeometry(size(gt); spacing=Tuple(spacing(gt)), center=Tuple(fov_center(gt)),
                                                 space=LPS());
                   dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
 nothing #hide

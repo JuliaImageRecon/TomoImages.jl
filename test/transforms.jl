@@ -11,11 +11,11 @@
   @test source(ti) == Scanner() && target(ti) == LPS()
   @test ti(t((1.0, 2.0, 3.0))) == SVector(1.0, 2.0, 3.0)
   # compose applies the first transform, then the second
-  c = TomoImages.compose(ti, t)
+  c = Tomograms.compose(ti, t)
   @test source(c) == LPS() && target(c) == LPS()
   @test c((1.0, 2.0, 3.0)) == SVector(1.0, 2.0, 3.0)
   # composing transforms whose spaces do not chain is an error
-  @test_throws ArgumentError TomoImages.compose(t, t)
+  @test_throws ArgumentError Tomograms.compose(t, t)
   # Base's composition operator
   @test (ti ∘ t)((1.0, 2.0, 3.0)) == c((1.0, 2.0, 3.0))
 end

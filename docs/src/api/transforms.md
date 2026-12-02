@@ -8,8 +8,8 @@ AbstractSpatialTransform
 AffineTransform
 source
 target
-TomoImages.compose
+Tomograms.compose
 transform_between
 transform_geometry
-TomoImages.checkspaces
+Tomograms.checkspaces
 ```

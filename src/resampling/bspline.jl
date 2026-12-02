@@ -10,7 +10,7 @@ bspline(degree) = degree == 0 ? Interpolations.BSpline(Interpolations.Constant()
 # One interpolant per non-grid index; dimensions of length 1 are not interpolated. The views have
 # the grid dimensions in array order, the index map in the order of the geometry's index axes:
 # view dimension m is index axis order[m].
-function resample!(r::BSplineResampler, out::AbstractArray, img::AbstractTomoImage, imap::IndexMap;
+function resample!(r::BSplineResampler, out::AbstractArray, img::AbstractTomogram, imap::IndexMap;
                    fillvalue=zero(eltype(out)))
   data = parent(img)
   sd = griddims(img)

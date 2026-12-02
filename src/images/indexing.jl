@@ -1,11 +1,11 @@
 # Selections that keep the geometry: integers drop a dimension, ranges and colons keep it.
 const SliceIndex = Union{Integer,AbstractRange{<:Integer},Colon}
 
-Base.getindex(img::TomoImage{T,N}, I::Vararg{SliceIndex,N}) where {T,N} = select(getindex, img, I)
-Base.view(img::TomoImage{T,N}, I::Vararg{SliceIndex,N}) where {T,N} = select(view, img, I)
+Base.getindex(img::Tomogram{T,N}, I::Vararg{SliceIndex,N}) where {T,N} = select(getindex, img, I)
+Base.view(img::Tomogram{T,N}, I::Vararg{SliceIndex,N}) where {T,N} = select(view, img, I)
 
 # Selection by name, with indices: img[x=10:20, time=3]. Unnamed dimensions are kept whole.
-function Base.getindex(img::TomoImage; kwargs...)
+function Base.getindex(img::Tomogram; kwargs...)
   isempty(kwargs) && return img
   img[named_indices(img, kwargs)...]
 end
@@ -25,7 +25,7 @@ end
     selectvalue(img; name=value, ...)
 
 The part of `img` at the given values of its named non-grid dimensions: the nearest coordinate on a
-numeric axis, the equal label on a [`CategoricalAxis`](@ref) (see [`TomoImages.indexof`](@ref)).
+numeric axis, the equal label on a [`CategoricalAxis`](@ref) (see [`Tomograms.indexof`](@ref)).
 Each selected dimension is dropped. Indexing with integers and ranges, `img[time=3]`, always means
 indices. Throws an `ArgumentError` for a name that is no dimension of `img`, for a grid dimension,
 and for a value that is not on the axis.
@@ -35,7 +35,7 @@ and for a value that is not on the axis.
 selectvalue(img; contrast="tracer B", time=1.5)
 ```
 """
-function selectvalue(img::AbstractTomoImage; kwargs...)
+function selectvalue(img::AbstractTomogram; kwargs...)
   D = dims(img)
   names = keys(D)
   for k in keys(kwargs)
@@ -47,7 +47,7 @@ function selectvalue(img::AbstractTomoImage; kwargs...)
   img[ntuple(d -> haskey(kwargs, names[d]) ? indexof(D[d], kwargs[names[d]]) : Colon(), ndims(img))...]
 end
 
-function select(f, img::TomoImage, I::Tuple)
+function select(f, img::Tomogram, I::Tuple)
   J = map((i, ax) -> i isa Colon ? ax : i, I, axes(img))
   data = f(img.data, J...)
   M = kept_gridcount(img.dims, J)
@@ -55,7 +55,7 @@ function select(f, img::TomoImage, I::Tuple)
   sd = griddims(img)
   keep = map(d -> !(J[d] isa Integer)::Bool, sd)
   ranges = map(d -> torange(J[d])::StepRange{Int,Int}, sd)
-  TomoImage(data, subgrid(img.geom, ranges, keep, M), select_dims(img.dims, J, keep), img.meta)
+  Tomogram(data, subgrid(img.geom, ranges, keep, M), select_dims(img.dims, J, keep), img.meta)
 end
 
 torange(i::Integer) = Int(i):1:Int(i)
@@ -77,13 +77,13 @@ end
 # the index of a kept grid axis among the kept ones, in the order of the original index axes
 renumber(a::GridAxis, keep::Tuple) = GridAxis(count(k -> keep[k], 1:a.index))
 
-function Base.permutedims(img::TomoImage, perm)
+function Base.permutedims(img::Tomogram, perm)
   p = Tuple(perm)
   newdims = NamedTuple{map(d -> keys(img.dims)[d], p)}(map(d -> img.dims[d], p))
-  TomoImage(permutedims(img.data, p), img.geom, newdims, img.meta)
+  Tomogram(permutedims(img.data, p), img.geom, newdims, img.meta)
 end
 
-function Base.reverse(img::TomoImage; dims=:)
+function Base.reverse(img::Tomogram; dims=:)
   ds = dims isa Colon ? (1:ndims(img)) : dims
   img[ntuple(d -> d in ds ? (size(img, d):-1:1) : Colon(), ndims(img))...]
 end

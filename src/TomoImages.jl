@@ -1,11 +1,11 @@
 """
-    TomoImages
+    Tomograms
 
 Images that know where their voxels are. A grid geometry places the voxels in a named coordinate
 space. An image adds named dimensions to an array on such a grid. Transforms map positions between
 spaces, and resampling puts an image onto another grid. Segmentations store named regions on a grid.
 """
-module TomoImages
+module Tomograms
 
 using LinearAlgebra, StaticArrays
 using Adapt
@@ -19,7 +19,7 @@ export AbstractGeometry, GridGeometry, spacing, voxelsize, space, affine, index_
        world_to_index, fov, fov_center, axiscoords
 export AbstractSpatialTransform, AffineTransform, source, target, transform_between, transform_geometry
 export GridAxis, NumericAxis, CategoricalAxis
-export AbstractTomoImage, TomoImage, geometry, meta, selectvalue
+export AbstractTomogram, Tomogram, geometry, meta, selectvalue
 export AbstractResampler, NearestResampler, LinearResampler, BSplineResampler, resample
 export AbstractSegmentation, Segmentation, Segment, LayerAxis, segments, segment, addsegment, removesegment
 
@@ -37,7 +37,7 @@ include("segmentation/segmentation.jl")
 """
     support_mask(ig; space=DefaultSpace())
 
-The support mask of an image grid of another package, as a [`TomoImage`](@ref) of `Bool` on its
+The support mask of an image grid of another package, as a [`Tomogram`](@ref) of `Bool` on its
 grid geometry. With ImageGeoms.jl loaded, a method for an `ImageGeom` wraps `ig.mask` without
 copying it.
 """

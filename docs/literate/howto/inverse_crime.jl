@@ -7,8 +7,8 @@
 # reconstruction grid. It compares the reconstruction with the truth averaged over each
 # reconstruction pixel. [Grids, Spaces and Transforms](@ref) explains the grids.
 
-using TomoImages, ImagePhantoms, LinearAlgebra, CairoMakie
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
+using Tomograms, ImagePhantoms, LinearAlgebra, CairoMakie
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "figures.jl")) #hide
 nothing #hide
 
 # ## The truth and the grids
@@ -46,7 +46,7 @@ nothing #hide
 A = system_matrix(reco)
 function reconstruct(y, lambda)
   AtA = A' * A
-  TomoImage(reshape((AtA + lambda * tr(AtA) / size(A, 2) * I) \ (A' * y), size(reco)), reco)
+  Tomogram(reshape((AtA + lambda * tr(AtA) / size(A, 2) * I) \ (A' * y), size(reco)), reco)
 end
 nothing #hide
 

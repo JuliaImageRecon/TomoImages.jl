@@ -4,14 +4,14 @@ An image is an array whose grid dimensions lie on a grid geometry, with a named 
 every dimension.
 
 ```@docs
-AbstractTomoImage
-TomoImage
+AbstractTomogram
+Tomogram
 geometry
-TomoImages.dims
-TomoImages.griddims
+Tomograms.dims
+Tomograms.griddims
 meta
 selectvalue
-Base.similar(::AbstractTomoImage, ::Type, ::GridGeometry)
+Base.similar(::AbstractTomogram, ::Type, ::GridGeometry)
 ```
 
 ## Axes
@@ -22,8 +22,8 @@ Every dimension of an image is a grid axis or is described by a vector of values
 GridAxis
 NumericAxis
 CategoricalAxis
-TomoImages.unit
-TomoImages.indexof
+Tomograms.unit
+Tomograms.indexof
 ```
 
 ## Image operations

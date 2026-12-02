@@ -5,13 +5,13 @@
 # checks every translation against the format's own formula for the position of a voxel (see the
 # references at the end).
 
-using TomoImages, LinearAlgebra
+using Tomograms, LinearAlgebra
 
 # ## Overview
 #
 # | | Origin | Index of the first voxel | Orientation | Coordinate system |
 # |:---|:---|:---|:---|:---|
-# | TomoImages | center of the first voxel | 1 | direction matrix, columns per index axis | space type |
+# | Tomograms | center of the first voxel | 1 | direction matrix, columns per index axis | space type |
 # | DICOM | Image Position (Patient): center of the first voxel | 0 | Image Orientation (Patient): direction cosines of a row and a column | LPS |
 # | NIfTI | sform: position of voxel `(0, 0, 0)` | 0 | the sform matrix (spacing included) | RAS |
 # | ImageGeoms.jl | offsets, in voxels, of the grid center | 1 | none; spacings may be negative | none |
@@ -69,7 +69,7 @@ all(index_to_world(g, (i + 1, j + 1, k + 1)) ≈ (A * [i, j, k, 1])[1:3] for i i
 # expresses with a flipped column; the spacing stays positive. In LPS the same grid has its origin
 # at:
 
-TomoImages.origin(transform_geometry(g, transform_between(RAS(), LPS())))
+Tomograms.origin(transform_geometry(g, transform_between(RAS(), LPS())))
 
 # An sform may also contain a shear, which a [`GridGeometry`](@ref) does not represent: its
 # direction must have orthonormal columns.
@@ -98,7 +98,7 @@ imagegeoms(i, d) = ((i - 1) - ((sizes[d] - 1) / 2 + offsets[d])) * deltas[d];
 using ImageGeoms
 ig = ImageGeom(sizes, deltas, offsets)
 g = GridGeometry(ig)
-spacing(g), TomoImages.direction(g)[:, 2]
+spacing(g), Tomograms.direction(g)[:, 2]
 
 #-
 
@@ -107,7 +107,7 @@ all(index_to_world(g, (i, j, k)) ≈ [imagegeoms(i, 1), imagegeoms(j, 2), imageg
 
 # ImageGeoms.jl has no coordinate system. The geometry is in [`DefaultSpace`](@ref) unless a space is
 # passed: `GridGeometry(ig; space=...)`. The support mask of an `ImageGeom` becomes a separate image
-# on the same grid, [`TomoImages.support_mask`](@ref)`(ig)`. The way back, `ImageGeom(g)`, drops the
+# on the same grid, [`Tomograms.support_mask`](@ref)`(ig)`. The way back, `ImageGeom(g)`, drops the
 # voxel size and stores the offsets in `Float32`, so a round trip is exact only up to that.
 #
 # ## References

@@ -9,7 +9,7 @@
   end
   # the negative spacing is a flipped direction column, the spacing stays positive
   @test spacing(g) == [0.5, 0.25, 2.0]
-  @test TomoImages.direction(g)[:, 2] == [0.0, -1.0, 0.0]
+  @test Tomograms.direction(g)[:, 2] == [0.0, -1.0, 0.0]
   # back to an ImageGeom: the same voxel positions (offsets are stored in Float32)
   ig2 = ImageGeom(g)
   @test ig2.dims == ig.dims && ig2.deltas == ig.deltas && ig2.offsets == ig.offsets
@@ -22,7 +22,7 @@
   @test ImageGeom(GridGeometry((4, 1); voxelsize=(1.0, 2.0))).deltas == (1.0, 1.0)
   @test ImageGeom(GridGeometry((4, 4); voxelsize=(1.0, 2.0))).deltas == (1.0, 1.0)
   # the support mask as a Bool image on the same grid
-  m = TomoImages.support_mask(ImageGeom((8, 8), (1.0, 1.0), (0.0, 0.0), circle(ImageGeom((8, 8), (1.0, 1.0)))))
+  m = Tomograms.support_mask(ImageGeom((8, 8), (1.0, 1.0), (0.0, 0.0), circle(ImageGeom((8, 8), (1.0, 1.0)))))
   @test eltype(m) == Bool && size(m) == (8, 8) && count(parent(m)) < 64
 end
 
@@ -42,7 +42,7 @@ end
   # spacings and positions with a unit become plain numbers in that unit
   ig = ImageGeom((4, 4), (2.0u"mm", 2.0u"mm"), (0.0, 0.0))
   g = GridGeometry(ig)
-  @test spacing(g) == [2.0, 2.0] && TomoImages.origin(g) == [-3.0, -3.0]
+  @test spacing(g) == [2.0, 2.0] && Tomograms.origin(g) == [-3.0, -3.0]
 end
 
 @testitem "ImagePhantoms: phantoms on grids" tags = [:extensions] begin
@@ -55,7 +55,7 @@ end
             GridGeometry((30, 30); spacing=(0.5, 0.5), origin=(-7.25, 7.0), direction=[c s; s -c]))
     img = phantom(g, objects)
     # Float64 object values give a Float64 image (the element type is at least Float32)
-    @test img isa TomoImage && geometry(img) === g && eltype(img) == Float64
+    @test img isa Tomogram && geometry(img) === g && eltype(img) == Float64
     @test parent(img) == [f(index_to_world(g, (i, j))...) for i in 1:size(g, 1), j in 1:size(g, 2)]
   end
   # oversampling averages over subpoints of the voxel: a voxel cut in half by the edge of a rect

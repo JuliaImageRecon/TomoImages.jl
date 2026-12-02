@@ -1,11 +1,11 @@
 # Related Packages
 
-TomoImages sits between the packages that reconstruct images and the packages that analyze,
+Tomograms sits between the packages that reconstruct images and the packages that analyze,
 store or show them. This page lists the packages around it and what each of them does.
 
 ## Reconstruction
 
-These packages compute images from measurements. TomoImages describes their results.
+These packages compute images from measurements. Tomograms describes their results.
 
 - [CTOperators.jl](https://github.com/JuliaImageRecon/CTOperators.jl): projectors for iterative CT
   reconstruction and FDK, on CPUs and GPUs.
@@ -32,7 +32,7 @@ These packages attach names, coordinates or metadata to arrays.
   `Transformed` lookup.
 - [Rasters.jl](https://github.com/rafaqz/Rasters.jl): builds on DimensionalData.jl and adds
   coordinate reference systems, reprojection and resampling for geospatial data. It does for maps
-  what TomoImages does for tomographic images.
+  what Tomograms does for tomographic images.
 - [ImageCore.jl](https://github.com/JuliaImages/ImageCore.jl) and the JuliaImages packages around
   it: traits such as `pixelspacing` and `spacedirections`, color types, and image processing. There
   is no trait for the origin of an image.
@@ -42,11 +42,11 @@ These packages attach names, coordinates or metadata to arrays.
 - [MedImages.jl](https://github.com/JuliaHealth/MedImages.jl): 3D medical images with origin,
   spacing and direction, and patient metadata.
 
-AxisArrays.jl and DimensionalData.jl describe each dimension separately. TomoImages describes all
+AxisArrays.jl and DimensionalData.jl describe each dimension separately. Tomograms describes all
 grid dimensions together with one geometry: an origin, a spacing and a direction matrix. A grid can
 therefore be rotated, and a slice keeps its exact position in the volume. The coordinate space is
-part of the type, and TomoImages checks it. Transforms connect spaces, and `resample` moves an image
-from one grid onto another. Along the other dimensions, TomoImages selects by index (`img[time=3]`)
+part of the type, and Tomograms checks it. Transforms connect spaces, and `resample` moves an image
+from one grid onto another. Along the other dimensions, Tomograms selects by index (`img[time=3]`)
 and by value (`selectvalue`). DimensionalData.jl offers more along them, such as lookups and
 selectors like `Between`.
 

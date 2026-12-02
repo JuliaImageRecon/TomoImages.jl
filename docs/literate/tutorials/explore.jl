@@ -6,9 +6,9 @@
 # draws slices in millimeters, measures the bladder and follows the tilted aorta. [Grids, Spaces and
 # Transforms](@ref) explains the conventions.
 
-using TomoImages, CairoMakie, LinearAlgebra
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "mouse.jl")) #hide
+using Tomograms, CairoMakie, LinearAlgebra
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "figures.jl")) #hide
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "mouse.jl")) #hide
 nothing #hide
 
 # ## The image

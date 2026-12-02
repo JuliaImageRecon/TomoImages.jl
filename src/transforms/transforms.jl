@@ -4,7 +4,7 @@
 Supertype of transforms: maps from positions in one space (its [`source`](@ref)) to positions in
 another (its [`target`](@ref)). A transform implements `source(t)`, `target(t)` and `t(x)` for a
 point `x`, and `inv(t)` where it has an inverse. The functions of this package that take transforms
-([`resample`](@ref), [`TomoImages.compose`](@ref), [`transform_geometry`](@ref)) accept
+([`resample`](@ref), [`Tomograms.compose`](@ref), [`transform_geometry`](@ref)) accept
 [`AffineTransform`](@ref)s.
 
 [`resample`](@ref) takes a transform from the space of the output grid to the space of the image it
@@ -16,7 +16,7 @@ abstract type AbstractSpatialTransform end
     AffineTransform(A, b; source, target)
 
 The transform `x -> A * x + b` from positions in the space `source` to positions in the space
-`target`. The spaces are part of the type, so that [`TomoImages.compose`](@ref) and
+`target`. The spaces are part of the type, so that [`Tomograms.compose`](@ref) and
 [`resample`](@ref) can check them. With `isbits` spaces the transform is `isbits`. `inv(t)` is the
 transform from `target` back to `source`. Throws a `DimensionMismatch` if `A` is not `W × W` for a
 `b` of length `W`.

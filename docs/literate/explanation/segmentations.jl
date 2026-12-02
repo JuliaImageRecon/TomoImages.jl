@@ -5,8 +5,8 @@
 # [Measure a Tracer in Segmented Organs](@ref) and [Produce a Segmentation](@ref) show segmentations
 # in use.
 
-using TomoImages, CairoMakie, ImagePhantoms
-include(joinpath(pkgdir(TomoImages), "docs", "utils", "figures.jl")) #hide
+using Tomograms, CairoMakie, ImagePhantoms
+include(joinpath(pkgdir(Tomograms), "docs", "utils", "figures.jl")) #hide
 nothing #hide
 
 # ## Segments are voxels of a grid
@@ -74,7 +74,7 @@ mean_in("vessel"), mean_in("hotspot")
 
 # ## A segmentation is an image of labels
 #
-# A segmentation is an [`AbstractTomoImage`](@ref) of its labels: it has the geometry and the
+# A segmentation is an [`AbstractTomogram`](@ref) of its labels: it has the geometry and the
 # dimensions of its label maps, and `parent` gives the array, on whatever device it lives. Indexing
 # selects voxels and keeps the segments; an integer on the layer dimension keeps the segments of
 # that layer. Other non-grid dimensions, such as time, are allowed: a segment is then the same

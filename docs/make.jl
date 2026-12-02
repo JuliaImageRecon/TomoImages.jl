@@ -1,4 +1,4 @@
-using Documenter, Literate, TomoImages
+using Documenter, Literate, Tomograms
 # loaded before makedocs, so that the methods of the extensions are documented
 using ImageGeoms, ImagePhantoms
 
@@ -10,19 +10,19 @@ for dir in readdir(LITERATE), file in filter(endswith(".jl"), readdir(joinpath(L
   Literate.markdown(joinpath(LITERATE, dir, file), joinpath(GENERATED, dir); documenter=true)
 end
 
-DocMeta.setdocmeta!(TomoImages, :DocTestSetup, :(using TomoImages); recursive=true)
+DocMeta.setdocmeta!(Tomograms, :DocTestSetup, :(using Tomograms); recursive=true)
 
 makedocs(;
-  modules=[TomoImages, Base.get_extension(TomoImages, :TomoImagesImageGeomsExt),
-           Base.get_extension(TomoImages, :TomoImagesImagePhantomsExt)],
-  sitename="TomoImages.jl",
+  modules=[Tomograms, Base.get_extension(Tomograms, :TomogramsImageGeomsExt),
+           Base.get_extension(Tomograms, :TomogramsImagePhantomsExt)],
+  sitename="Tomograms.jl",
   pagesonly=true,
   checkdocs=:exports,
   authors="Niklas Hackelberg and contributors",
-  repo=Remotes.GitHub("JuliaImageRecon", "TomoImages.jl"),
+  repo=Remotes.GitHub("JuliaImageRecon", "Tomograms.jl"),
   format=Documenter.HTML(;
     prettyurls=get(ENV, "CI", "false") == "true",
-    canonical="https://JuliaImageRecon.github.io/TomoImages.jl",
+    canonical="https://JuliaImageRecon.github.io/Tomograms.jl",
     edit_link="main",
     collapselevel=1,
   ),
@@ -38,7 +38,7 @@ makedocs(;
       "Measure a Tracer in Segmented Organs" => "generated/tutorials/segmentations.md",
     ],
     "How-To Guides" => [
-      "Wrap a Reconstruction in a TomoImage" => "generated/howto/reconstruction.md",
+      "Wrap a Reconstruction in a Tomogram" => "generated/howto/reconstruction.md",
       "Define a Space" => "generated/howto/define_space.md",
       "Write a Resampler" => "generated/howto/write_resampler.md",
       "Produce a Segmentation" => "generated/howto/produce_segmentation.md",
@@ -61,4 +61,4 @@ makedocs(;
   ],
 )
 
-deploydocs(repo="github.com/JuliaImageRecon/TomoImages.jl.git", devbranch="main", push_preview=true)
+deploydocs(repo="github.com/JuliaImageRecon/Tomograms.jl.git", devbranch="main", push_preview=true)

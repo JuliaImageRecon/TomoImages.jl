@@ -8,19 +8,19 @@ resample
 NearestResampler
 LinearResampler
 BSplineResampler
-TomoImages.default_resampler
+Tomograms.default_resampler
 ```
 
 ## Implementing a resampler
 
-A resampler is a type of its own with a method of `TomoImages.resample!`; [Write a Resampler](@ref)
+A resampler is a type of its own with a method of `Tomograms.resample!`; [Write a Resampler](@ref)
 shows one.
 
 ```@docs
 AbstractResampler
-TomoImages.resample!
-TomoImages.supports
-TomoImages.resample_eltype
-TomoImages.IndexMap
-TomoImages.index_map
+Tomograms.resample!
+Tomograms.supports
+Tomograms.resample_eltype
+Tomograms.IndexMap
+Tomograms.index_map
 ```

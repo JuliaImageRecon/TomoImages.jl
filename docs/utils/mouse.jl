@@ -3,7 +3,7 @@
 # with the transform between both. Included invisibly by the tutorials. Lengths in millimeters;
 # LPS: +x toward the left of the mouse, +y toward its back, +z toward its head.
 
-using TomoImages, LinearAlgebra
+using Tomograms, LinearAlgebra
 
 struct TracerScanner <: AbstractSpace end
 
@@ -36,7 +36,7 @@ function anatomy_value(p)
 end
 function mouse_anatomy()
   g = GridGeometry((64, 48, 64); spacing=(0.5, 0.5, 1.0), center=(0.0, 0.0, 0.0), space=LPS())
-  TomoImage([anatomy_value(index_to_world(g, Tuple(i))) for i in CartesianIndices(size(g))], g;
+  Tomogram([anatomy_value(index_to_world(g, Tuple(i))) for i in CartesianIndices(size(g))], g;
             dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
 end
 
@@ -92,6 +92,6 @@ function mouse_tracer()
   for (n, time) in enumerate(times), k in eachindex(ORGANS)
     data[:, :, :, n] .+= curve(ORGANS[k][1], time) .* maps[k]
   end
-  TomoImage(data, g; dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3), time=times),
+  Tomogram(data, g; dims=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3), time=times),
             meta=(quantity="tracer concentration", unit="a.u."))
 end

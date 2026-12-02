@@ -6,8 +6,8 @@ voxels. A resampler implements
 
     resample!(r, out, img, map; fillvalue)
 
-(see [`TomoImages.resample!`](@ref)). It may implement [`TomoImages.supports`](@ref) to refuse
-inputs before the call, and [`TomoImages.resample_eltype`](@ref) if its output has another element
+(see [`Tomograms.resample!`](@ref)). It may implement [`Tomograms.supports`](@ref) to refuse
+inputs before the call, and [`Tomograms.resample_eltype`](@ref) if its output has another element
 type than the default. The resampler is the first argument, and its type belongs to the package
 that implements it, so that packages add resamplers without defining methods for types of others.
 `resample!` receives the input image, so a resampler may use the [`voxelsize`](@ref) of the input,
@@ -21,7 +21,7 @@ abstract type AbstractResampler end
 
 The value of the input voxel nearest to each output position. A position exactly halfway between
 two voxel centers takes the voxel with the even index (Julia's `round`). Keeps the element type.
-[`TomoImages.default_resampler`](@ref) picks it for integer and `Bool` element types. Reads the
+[`Tomograms.default_resampler`](@ref) picks it for integer and `Bool` element types. Reads the
 input as described in [`LinearResampler`](@ref).
 """
 struct NearestResampler <: AbstractResampler end
@@ -32,14 +32,14 @@ struct NearestResampler <: AbstractResampler end
 Multilinear interpolation between the `2^N` input voxels around each output position (bilinear in
 2D, trilinear in 3D). Exact at voxel centers, and for images that are linear in the index between
 the outermost voxel centers. In the outer half spacing, the value of the edge voxel is taken.
-[`TomoImages.default_resampler`](@ref) picks it for all element types other than integers and
+[`Tomograms.default_resampler`](@ref) picks it for all element types other than integers and
 `Bool`; integers become `Float32`.
 
 The resamplers of this package interpolate between the voxel centers of the input and read it up to
 half a spacing beyond its outermost voxel centers; positions farther out get `fillvalue`. They do
 not use the [`voxelsize`](@ref) of the input or the target: every output voxel takes the value at
 its center. So they need a positive spacing along every index axis of the input;
-[`TomoImages.supports`](@ref) returns `false` for an input with a spacing of 0.
+[`Tomograms.supports`](@ref) returns `false` for an input with a spacing of 0.
 """
 struct LinearResampler <: AbstractResampler end
 
@@ -70,7 +70,7 @@ computes `map` and calls it.
   size of the target grid, all other dimensions that of `img`.
 * For every output index, its indices in the grid dimensions, ordered as the index axes of the
   geometry (`griddims(img)[k]` is the array dimension of index axis `k`), form `j`; `map(j)` (an
-  [`TomoImages.IndexMap`](@ref)) is the continuous index of the same position in the grid of `img`,
+  [`Tomograms.IndexMap`](@ref)) is the continuous index of the same position in the grid of `img`,
   in the same order. The indices in all other dimensions are the same in `out` and `img`.
 * Positions outside the input get `fillvalue`, which `resample` always passes, converted to the
   element type of `out`.
@@ -107,7 +107,7 @@ input_grid_problem(g::GridGeometry) =
     resample([r,] img, target[, t]; fillvalue=zero(resample_eltype(r, eltype(img))))
 
 The image `img` on the geometry `target`: every output voxel takes the value of `img` at its
-position, interpolated by the resampler `r` (default: [`TomoImages.default_resampler`](@ref)`(img)`).
+position, interpolated by the resampler `r` (default: [`Tomograms.default_resampler`](@ref)`(img)`).
 
 * `target`: a [`GridGeometry`](@ref) with as many index and world dimensions as the geometry of
   `img`.
@@ -121,21 +121,21 @@ position, interpolated by the resampler `r` (default: [`TomoImages.default_resam
 
 The other dimensions are resampled one by one with the same positions; the description of the
 dimensions and the metadata are kept. Throws an `ArgumentError` if the spaces, the number of
-dimensions or the resampler (see [`TomoImages.supports`](@ref)) do not fit.
+dimensions or the resampler (see [`Tomograms.supports`](@ref)) do not fit.
 
 # Example
 ```julia
 g = GridGeometry((64, 64); spacing=(1.0, 1.0), origin=(-31.5, -31.5))
-img = TomoImage(rand(Float32, 64, 64), g)
+img = Tomogram(rand(Float32, 64, 64), g)
 fine = GridGeometry((128, 128); spacing=(0.5, 0.5), origin=(-31.75, -31.75))
 resample(img, fine)                          # on a twice finer grid, linear interpolation
 resample(NearestResampler(), img, fine; fillvalue=NaN32)
 ```
 """
-resample(img::AbstractTomoImage, target::AbstractGeometry, t=nothing; kwargs...) =
+resample(img::AbstractTomogram, target::AbstractGeometry, t=nothing; kwargs...) =
   resample(default_resampler(img), img, target, t; kwargs...)
 
-function resample(r::AbstractResampler, img::AbstractTomoImage, target::GridGeometry, t=nothing;
+function resample(r::AbstractResampler, img::AbstractTomogram, target::GridGeometry, t=nothing;
                   fillvalue=zero(resample_eltype(r, eltype(img))))
   supports(r, img) || throw(ArgumentError("$(nameof(typeof(r))) does not support $(summary(img))" *
                                           unsupported_hint(r, geometry(img))))
@@ -147,7 +147,7 @@ function resample(r::AbstractResampler, img::AbstractTomoImage, target::GridGeom
     checkspaces(space(target), space(g), "resample without a transform needs the image in the space of the target grid")
   else
     checkspaces(space(target), source(t), "resample needs a transform from the space of the target grid")
-    checkspaces(space(g), TomoImages.target(t), "resample needs a transform into the space of the image")
+    checkspaces(space(g), Tomograms.target(t), "resample needs a transform into the space of the image")
   end
   Tout = resample_eltype(r, eltype(img))
   imap = index_map(target, g, t; eltype=map_eltype(eltype(img)))
