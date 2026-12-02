@@ -24,8 +24,8 @@ at
 * `voxelsize`: the extent of a voxel along each index axis, such as the thickness of a slice.
   Default: the spacing. It may differ from the spacing, for slices with gaps or overlap. It may be 0
   only on an axis with one voxel. [`fov`](@ref) and `in` use it and throw if it is 0.
-  `isapprox`, `g[inds...]` and [`transform_geometry`](@ref) keep it. The resamplers of this package
-  do not use it (see [`LinearResampler`](@ref)).
+  `isapprox` compares it, `g[inds...]` keeps it, and [`transform_geometry`](@ref) multiplies it
+  by the length the transform gives the direction column. The resamplers of this package do not use it (see [`LinearResampler`](@ref)).
 * `origin`: the center of the first voxel, of length `W`. Default 0.
 * `center`: instead of `origin`, the center of the grid ([`fov_center`](@ref)).
 * `direction`: a `W × N` matrix. Its columns are the unit directions of the index axes in the

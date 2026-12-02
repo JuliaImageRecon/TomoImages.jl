@@ -16,8 +16,8 @@ kernels.
 
 # Example
 ```julia
-struct MPIScanner <: AbstractSpace end      # defined by the package that owns the space
-g = GridGeometry((40, 40, 20); spacing=(1.0, 1.0, 1.0), space=MPIScanner())
+struct Scanner <: AbstractSpace end         # defined by the package that owns the space
+g = GridGeometry((40, 40, 20); spacing=(1.0, 1.0, 1.0), space=Scanner())
 ```
 """
 abstract type AbstractSpace end

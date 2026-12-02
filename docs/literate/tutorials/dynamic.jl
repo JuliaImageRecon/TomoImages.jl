@@ -115,12 +115,12 @@ curves = [name => parent(tracer)[voxel(p)..., :] for (name, p) in places]
 # concentration of 1.0: the blur spreads the tracer of the thin vessel over its neighbors. The
 # curves are plotted against the times of the frames:
 
-fig = Figure(size=(560, 360)) #hide
+fig = Figure(size=(680, 360)) #hide
 ax = Axis(fig[1, 1]; xlabel="time (s)", ylabel="concentration (a.u.)") #hide
 for ((name, c), color) in zip(curves, (:red, :magenta, :deepskyblue, :darkorange)) #hide
   lines!(ax, collect(times), c; color, label=name) #hide
 end #hide
-axislegend(ax; position=:rt) #hide
+Legend(fig[1, 2], ax) #hide
 save("dynamic_curves.png", fig) #hide
 nothing #hide
 # ![The concentration at four positions over time](dynamic_curves.png)

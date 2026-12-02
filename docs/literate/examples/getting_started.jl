@@ -74,7 +74,8 @@ rotated = resample(img, h; fillvalue=NaN);
 # `fillvalue`, `NaN`. The figure leaves them blank. All three panels use a gray scale from 0 to 1.
 #
 # * Left: the image and the outline of the rotated grid, in the coordinates of the space.
-# * Middle: the resampled image in the same coordinates.
+# * Middle: the resampled image in the same coordinates. Its stepped edge is made of the pixels of
+#   the rotated grid.
 # * Right: the resampled array, index 1 to the right and index 2 up. Here the content appears
 #   rotated clockwise by 30 degrees.
 

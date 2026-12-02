@@ -115,13 +115,18 @@ position, interpolated by the resampler `r` (default: [`Tomograms.default_resamp
   [`AffineTransform`](@ref), positions are mapped from the space of `target` to the space of
   `img`: `source(t)` must be the space of `target`, and `target(t)` that of `img`. Every output
   voxel pulls one value from the input.
+  With an [`AbstractVaryingTransform`](@ref) such as a [`TransformSeries`](@ref), every entry of its
+  dimension (for example every frame) is resampled with its own transform.
 * `fillvalue`: the value of output voxels whose position the resampler cannot read in `img`; for
   the resamplers of this package, positions farther than half a spacing beyond its outermost voxel
   centers.
 
-The other dimensions are resampled one by one with the same positions; the description of the
+The other dimensions are resampled one by one, with the same positions except along the dimension
+of a varying transform; the description of the
 dimensions and the metadata are kept. Throws an `ArgumentError` if the spaces, the number of
-dimensions or the resampler (see [`Tomograms.supports`](@ref)) do not fit.
+dimensions or the resampler (see [`TomoImages.supports`](@ref)) do not fit, or if the image has no
+non-grid dimension named `seriesdim(t)`. Throws a `DimensionMismatch` if the varying transform
+and that dimension differ in length.
 
 # Example
 ```julia
@@ -153,6 +158,36 @@ function resample(r::AbstractResampler, img::AbstractTomogram, target::GridGeome
   imap = index_map(target, g, t; eltype=map_eltype(eltype(img)))
   out = similar(img, Tout, target)
   resample!(r, parent(out), img, imap; fillvalue=convert(Tout, fillvalue))
+  out
+end
+
+# A varying transform: every entry of its dimension of the image with its own transform.
+function resample(r::AbstractResampler, img::AbstractTomoImage, target::GridGeometry, t::AbstractVaryingTransform;
+                  fillvalue=zero(resample_eltype(r, eltype(img))))
+  D = dims(img)
+  name = seriesdim(t)
+  d = findfirst(==(name), keys(D))
+  (d === nothing || D[d] isa GridAxis) &&
+    throw(ArgumentError("a transform varying along $name needs a non-grid dimension $name in the image; its " *
+                        "dimensions are $(join(keys(D), ", "))"))
+  size(img, d) == length(t) ||
+    throw(DimensionMismatch("the transform has $(length(t)) entries, dimension $name of the image $(size(img, d))"))
+  supports(r, img) || throw(ArgumentError("$(nameof(typeof(r))) does not support $(summary(img))" *
+                                          unsupported_hint(r, geometry(img))))
+  g = geometry(img)
+  (ndims(target) == ndims(g) && worlddims(target) == worlddims(g)) ||
+    throw(ArgumentError("the target grid has $(ndims(target)) index and $(worlddims(target)) world dimensions, " *
+                        "the grid of the image $(ndims(g)) and $(worlddims(g))"))
+  checkspaces(space(target), source(t), "resample needs a transform from the space of the target grid")
+  checkspaces(space(g), TomoImages.target(t), "resample needs a transform into the space of the image")
+  Tout = resample_eltype(r, eltype(img))
+  out = similar(img, Tout, target)
+  for k in 1:length(t)
+    sel = ntuple(i -> i == d ? k : Colon(), ndims(img))
+    frame = view(img, sel...)
+    imap = index_map(target, g, t[k]; eltype=map_eltype(eltype(img)))
+    resample!(r, view(parent(out), sel...), frame, imap; fillvalue=convert(Tout, fillvalue))
+  end
   out
 end
 

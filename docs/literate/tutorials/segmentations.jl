@@ -127,9 +127,9 @@ for ((name, _), color) in zip(centers, colors) #hide
 end #hide
 ax2 = Axis(fig[1, 2]; xlabel="time (s)", ylabel="mean concentration (a.u.)") #hide
 for ((name, c), color) in zip(curves, colors) #hide
-  lines!(ax2, collect(times), c; color, label=name) #hide
+  lines!(ax2, collect(times), c; color, label=name, linestyle=name == "kidney right" ? :dash : :solid) #hide
 end #hide
-vlines!(ax2, [times[f]]; color=:gray50, linestyle=:dash) #hide
+vlines!(ax2, [times[f]]; color=:gray50, linestyle=:dot) #hide
 Legend(fig[1, 3], ax2) #hide
 save("segmentations_curves.png", fig) #hide
 nothing #hide
@@ -137,7 +137,8 @@ nothing #hide
 
 # Left: the tracer frame at 1.1 s in the slice through the left kidney, colors from 0 to 0.7. The
 # outlines of the segments follow the 2 mm voxels of the tracer grid, in the colors of the curves.
-# Right: the mean concentration per organ; the dashed line marks 1.1 s. At 1.1 s the aorta is nearly
+# Right: the mean concentration per organ; the dotted line marks 1.1 s. Both kidneys have nearly the
+# same curve, so the right kidney is dashed. At 1.1 s the aorta is nearly
 # empty and the kidneys are at their maximum. The small bump of the bladder curve before 0.5 s and
 # the slow tail of the aorta curve are tracer from neighboring organs that the blur spreads into
 # these segments.
